@@ -5,6 +5,7 @@ import {
   formatThumbnailId,
   formatDuration,
   getVideoId,
+  extractMusicArtists,
 } from "./utils.js";
 
 const DISCOGRAPHY_PAGE = "MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY";
@@ -192,17 +193,22 @@ export default async function (id: string) {
           }
         }
 
+        const rawThumbs = Array.isArray((musicItem as any).thumbnail)
+          ? (musicItem as any).thumbnail
+          : (musicItem as any).thumbnail?.contents || [];
+        const songImg = formatThumbnailId(getThumbnail([...rawThumbs]));
+        const trackArtists = extractMusicArtists(musicItem, name, id);
+
         return {
           id: getVideoId(musicItem),
           title: musicItem.title || "",
-          author:
-            musicItem.author?.name || musicItem.artists?.[0]?.name || name,
-          authorId:
-            musicItem.author?.channel_id ||
-            musicItem.artists?.[0]?.channel_id ||
-            id,
+          ...(trackArtists.length
+            ? { artists: trackArtists }
+            : { author: name, authorId: id }),
           duration: formatDuration(duration),
           albumId: musicItem.album?.id || "",
+          ...(album ? { albumTitle: album } : {}),
+          ...(songImg.startsWith("/") ? { img: songImg } : {}),
           type: "song" as const,
           subtext,
         };

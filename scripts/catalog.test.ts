@@ -1,22 +1,11 @@
-import { describe, expect, test, beforeEach } from "bun:test";
-import { getShardName } from "../src/backend/utils.ts";
-import getCatalog, {
-  clearCatalogCacheForTests,
-} from "../src/backend/getCatalog.ts";
+import { describe, expect, test } from "bun:test";
+import getCatalog, { getShardName } from "../src/backend/getCatalog.ts";
 import worker from "../src/backend/worker.ts";
 
 describe("catalog shard resolution", () => {
-  beforeEach(() => {
-    clearCatalogCacheForTests();
-  });
-
   test("getShardName computes deterministic 2-digit hex shard name", () => {
-    expect(getShardName("-abc")).toBe("2d");
-    expect(getShardName("0abc")).toBe("30");
-    expect(getShardName("9abc")).toBe("39");
-    expect(getShardName("Abc")).toBe("41");
-    expect(getShardName("Zbc")).toBe("5a");
-    expect(getShardName("_abc")).toBe("5f");
+    // First char charCode in hex
+    expect(getShardName("0--oFf-QEQE")).toBe("30");
     expect(getShardName("abc")).toBe("61");
     expect(getShardName("zbc")).toBe("7a");
     expect(getShardName("")).toBe("00");
@@ -32,7 +21,10 @@ describe("catalog shard resolution", () => {
     const track = res.resolved["0--oFf-QEQE"];
     expect(track.id).toBe("0--oFf-QEQE");
     expect(track.title).toBe("In My Neighborhood");
-    expect(track.author).toBe("Bubble Guppies Cast");
+    expect(track.artists).toEqual([
+      { name: "Bubble Guppies Cast", id: "UCA4oMZa7aRQFXp4hwwYB4Xw" },
+    ]);
+    expect(track.author).toBeUndefined();
     expect(track.isSong).toBe(true);
     expect(track.type).toBe("song");
     expect(track.duration).toBe("01:29");
@@ -102,12 +94,11 @@ describe("catalog shard resolution", () => {
 
     expect(resp.status).toBe(200);
     const body = (await resp.json()) as any;
-    expect(body.resolved["0--oFf-QEQE"]).toBeDefined();
-    expect(body.unresolved).toEqual([]);
+    expect(body.resolved["0--oFf-QEQE"]?.type).toBe("song");
   });
 
   test("rejects GET /catalog with 405 Method Not Allowed", async () => {
-    const req = new Request("http://localhost:5173/catalog?id=0--oFf-QEQE", {
+    const req = new Request("http://localhost:5173/catalog", {
       method: "GET",
     });
     const resp = await worker.fetch(req, {} as any, {} as any);

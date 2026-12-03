@@ -121,6 +121,111 @@ export function stripTopic(author?: string): string {
   return author.replace(/\s*-\s*Topic$/i, "").trim();
 }
 
+const ARTIST_SEP_RE = /^[\s,&•/|]+$/;
+
+/**
+ * Extracts normalized ArtistCredit[] entries from a YTM MusicResponsiveListItem,
+ * preserving all individual collaborators and channel IDs across `artists`,
+ * `authors`, and `flex_columns` / `subtitle` runs.
+ */
+export function extractMusicArtists(
+  song: any,
+  fallbackAuthor?: string,
+  fallbackAuthorId?: string,
+): ArtistCredit[] {
+  const fromList = (rawList: any): ArtistCredit[] => {
+    if (!Array.isArray(rawList) || rawList.length === 0) return [];
+    const credits: ArtistCredit[] = [];
+    for (const a of rawList) {
+      const name = stripTopic(a?.name || "");
+      if (!name || isCorruptedArtist(name)) continue;
+      const browseId = a?.endpoint?.payload?.browseId;
+      const id =
+        a?.channel_id ||
+        a?.id ||
+        (typeof browseId === "string" && browseId.startsWith("UC")
+          ? browseId
+          : undefined);
+      credits.push({ name, id: id || undefined });
+    }
+    return credits;
+  };
+
+  let credits = fromList(song?.artists);
+  if (credits.length === 0 || (credits.length === 1 && !credits[0].id)) {
+    const fromAuthors = fromList(song?.authors);
+    if (
+      fromAuthors.length > credits.length ||
+      (!credits[0]?.id && fromAuthors[0]?.id)
+    ) {
+      credits = fromAuthors;
+    }
+  }
+
+  if (
+    credits.length === 0 ||
+    (credits.length === 1 && credits[0].name.includes(","))
+  ) {
+    const flexRuns =
+      song?.flex_columns?.[1]?.title?.runs || song?.subtitle?.runs || [];
+    const runCredits: ArtistCredit[] = [];
+    for (const r of flexRuns as any[]) {
+      const text = r?.text || "";
+      if (text === " • ") break;
+      const browseId = r?.endpoint?.payload?.browseId;
+      if (
+        browseId?.startsWith("MPRE") ||
+        browseId?.startsWith("OLAK") ||
+        r?.endpoint?.payload?.playlistId?.startsWith("OLAK")
+      ) {
+        break;
+      }
+      const trimmed = text.trim();
+      if (!trimmed || ARTIST_SEP_RE.test(trimmed)) continue;
+      if (
+        /^\d+:\d+(?::\d+)?$/.test(trimmed) ||
+        /^\d{4}$/.test(trimmed) ||
+        /\b(plays?|views?)\b/i.test(trimmed) ||
+        /^(song|video|ep|album|single)$/i.test(trimmed)
+      ) {
+        continue;
+      }
+      const clean = stripTopic(trimmed);
+      if (!clean || isCorruptedArtist(clean)) continue;
+      runCredits.push({
+        name: clean,
+        id:
+          typeof browseId === "string" && browseId.startsWith("UC")
+            ? browseId
+            : undefined,
+      });
+    }
+    if (
+      runCredits.length > credits.length ||
+      (credits.length === 0 && runCredits.length > 0)
+    ) {
+      credits = runCredits;
+    }
+  }
+
+  if (credits.length === 0) {
+    const singleName = stripTopic(song?.author?.name || fallbackAuthor || "");
+    if (singleName && !isCorruptedArtist(singleName)) {
+      const singleId =
+        song?.author?.channel_id ||
+        song?.author?.id ||
+        fallbackAuthorId ||
+        song?.menu?.items?.find((m: any) =>
+          m?.endpoint?.payload?.browseId?.startsWith("UC"),
+        )?.endpoint?.payload?.browseId ||
+        undefined;
+      credits = [{ name: singleName, id: singleId || undefined }];
+    }
+  }
+
+  return credits;
+}
+
 export function unique<T>(array: T[]): T[] {
   return Array.from(new Set(array));
 }
@@ -331,52 +436,32 @@ export function streamMapper(node: Helpers.YTNode): YTItem | null {
       albumTitle = album.name;
     }
 
-    if (!albumId) {
-      const albumItem = song.menu?.items?.find((i: any) =>
-        i.endpoint?.payload?.browseId?.startsWith("MPRE"),
+    if (!albumId && song.menu?.items) {
+      const albumItem = song.menu.items.find(
+        (i: any) =>
+          i.endpoint?.payload?.playlistId?.startsWith("OLAK") ||
+          i.endpoint?.payload?.browseId?.startsWith("MPRE") ||
+          i.endpoint?.payload?.browseId?.startsWith("OLAK") ||
+          i.icon_type === "ALBUM",
       );
       if (albumItem) {
-        albumId = (albumItem as any).endpoint.payload.browseId;
-        albumTitle = (albumItem as any).text?.toString();
+        albumId =
+          (albumItem as any).endpoint?.payload?.playlistId ||
+          (albumItem as any).endpoint?.payload?.browseId;
+        albumTitle =
+          albumTitle ||
+          (albumItem as any).text?.toString() ||
+          (albumItem as any).title?.toString();
       }
     }
 
-    let artistName = "";
-    let artistId = "";
     let flexAlbumTitle = "";
     let flexAlbumId = "";
     let flexDuration = "";
 
-    if (
-      song.artists?.length &&
-      song.artists[0]?.name &&
-      !isCorruptedArtist(song.artists[0].name)
-    ) {
-      artistName = song.artists
-        .map((a: any) => a.name)
-        .filter(Boolean)
-        .join(", ");
-      artistId = song.artists[0]?.channel_id || "";
-    } else if (
-      (song as any).authors?.length &&
-      (song as any).authors[0]?.name &&
-      !isCorruptedArtist((song as any).authors[0].name)
-    ) {
-      artistName = (song as any).authors
-        .map((a: any) => a.name)
-        .filter(Boolean)
-        .join(", ");
-      artistId = (song as any).authors[0]?.channel_id || "";
-    } else if (song.author?.name && !isCorruptedArtist(song.author.name)) {
-      artistName = song.author.name;
-      artistId =
-        (song.author as any).channel_id || (song.author as any).id || "";
-    }
-
     const flexRuns =
       song.flex_columns?.[1]?.title?.runs || song.subtitle?.runs || [];
     if (flexRuns.length > 0) {
-      const artistRuns: string[] = [];
       let bulletIndex = 0;
       for (const r of flexRuns as any[]) {
         const text = r.text || "";
@@ -384,42 +469,28 @@ export function streamMapper(node: Helpers.YTNode): YTItem | null {
           bulletIndex++;
           continue;
         }
-        if (bulletIndex === 0) {
-          artistRuns.push(text);
-          if (!artistId && r.endpoint?.payload?.browseId?.startsWith("UC")) {
-            artistId = r.endpoint.payload.browseId;
-          }
-        } else {
+        if (bulletIndex > 0) {
           const trimmed = text.trim();
           if (/^\d+:\d+(?::\d+)?$/.test(trimmed)) {
             flexDuration = trimmed;
-          } else if (r.endpoint?.payload?.browseId?.startsWith("MPRE")) {
+          } else if (
+            r.endpoint?.payload?.browseId?.startsWith("MPRE") ||
+            r.endpoint?.payload?.browseId?.startsWith("OLAK") ||
+            r.endpoint?.payload?.playlistId?.startsWith("OLAK")
+          ) {
             flexAlbumTitle = trimmed;
-            flexAlbumId = r.endpoint.payload.browseId;
+            flexAlbumId =
+              r.endpoint.payload.browseId || r.endpoint.payload.playlistId;
           }
-        }
-      }
-      if (!artistName && artistRuns.length > 0) {
-        const joined = artistRuns.join("").trim();
-        if (!isCorruptedArtist(joined)) {
-          artistName = joined;
-        }
-      }
-    }
-
-    if (!artistId && song.menu?.items) {
-      for (const m of song.menu.items as any[]) {
-        const browseId = m.endpoint?.payload?.browseId;
-        if (browseId?.startsWith("UC")) {
-          artistId = browseId;
-          break;
         }
       }
     }
 
     if (!albumId && flexAlbumId) {
       albumId = flexAlbumId;
-      albumTitle = albumTitle || flexAlbumTitle;
+    }
+    if (!albumTitle && flexAlbumTitle) {
+      albumTitle = flexAlbumTitle;
     }
 
     const duration =
@@ -438,6 +509,11 @@ export function streamMapper(node: Helpers.YTNode): YTItem | null {
       }
     }
 
+    const cleanArtists = extractMusicArtists(song);
+    if (cleanArtists.length === 0) {
+      cleanArtists.push({ name: "Unknown", id: undefined });
+    }
+
     return {
       id: getVideoId(song),
       title:
@@ -445,8 +521,7 @@ export function streamMapper(node: Helpers.YTNode): YTItem | null {
         song.flex_columns?.[0]?.title?.toString() ||
         "Unknown",
       duration: formatDuration(duration),
-      author: formatTopicAuthor(artistName),
-      authorId: artistId,
+      artists: cleanArtists,
       albumId,
       albumTitle,
       img: formatThumbnailId(song.thumbnail?.contents?.[0]?.url),
@@ -592,10 +667,10 @@ export function listMapper(node: Helpers.YTNode): YTListItem | null {
         year:
           item.year ||
           item.subtitle?.runs?.find(
-            (r: any) => r.text && /^\\d{4}$/.test(r.text),
+            (r: any) => r.text && /^\d{4}$/.test(r.text),
           )?.text ||
           item.flex_columns?.[1]?.title?.runs?.find(
-            (r: any) => r.text && /^\\d{4}$/.test(r.text),
+            (r: any) => r.text && /^\d{4}$/.test(r.text),
           )?.text ||
           "",
         img: formatThumbnailId(item.thumbnail?.contents?.[0]?.url),

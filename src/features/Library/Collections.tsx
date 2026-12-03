@@ -39,10 +39,10 @@ export default function (props: {
   const sortedCollections = createMemo(() => {
     const keys = visibleCollections();
     if (props.sort === "name") {
-      return [...keys].sort((a, b) => a.localeCompare(b));
+      return keys.toSorted((a, b) => a.localeCompare(b));
     }
     const meta = getMeta();
-    return [...keys].sort((a, b) => (meta[b] || 0) - (meta[a] || 0));
+    return keys.toSorted((a, b) => (meta[b] || 0) - (meta[a] || 0));
   });
 
   const showCached = createMemo(

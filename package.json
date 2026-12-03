@@ -1,10 +1,11 @@
 {
   "name": "ytify",
-  "version": "8.5-Ultra",
+  "version": "26.49.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "test": "bun test scripts/",
+    "check:modern": "bunx modern-web-guidance@latest legacy-scan src",
     "validate": "bun lint ; bun check ; bun fmt ; knip --ignore 'netlify'",
     "build": "bun run scripts/generate-icons.ts && tsc && vite build"
   },
@@ -14,32 +15,31 @@
     ]
   },
   "dependencies": {
-    "solid-js": "^1.9.19"
+    "idb": "^8.0.4",
+    "solid-js": "^1.9.20"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261112.1",
-    "@netlify/blobs": "^11.1.9",
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@netlify/blobs": "^11.1.12",
     "@netlify/edge-functions": "^4.0.4",
-    "@netlify/functions": "^6.1.1",
-    "@types/bun": "^1.4.4",
-    "@types/node": "^26.6.6",
+    "@netlify/functions": "^6.1.2",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
     "@types/subset-font": "^2.3.0",
-    "autoprefixer": "^10.6.2",
-    "knip": "^6.45.1",
-    "open-props": "1.7.23",
-    "postcss-jit-props": "1.0.16",
+    "autoprefixer": "^10.7.1",
+    "knip": "^6.50.0",
     "remixicon": "^4.9.1",
-    "subset-font": "^2.9.0",
+    "subset-font": "^2.10.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.1",
     "vite-plugin-pwa": "^2.0.0",
-    "vite-plugin-solid": "^2.11.16",
+    "vite-plugin-solid": "^2.11.17",
     "youtubei.js": "18.3.0"
   },
   "overrides": {
-    "glob": "^14.0.5",
-    "minimatch": "^11.0.8",
-    "deepmerge": "npm:@stackline/deepmerge@^1.1.0"
+    "glob": "^15.0.0",
+    "minimatch": "^11.0.10",
+    "deepmerge": "npm:@stackline/deepmerge@^1.1.2"
   },
   "browserslist": [
     "defaults"

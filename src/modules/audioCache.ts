@@ -1,4 +1,5 @@
 import { proxyHandler } from "@modules/playback";
+import { getAllTracks, getTrack } from "@modules/trackStore";
 import { config } from "@config";
 import { generateImageUrl, lsGetJSON, lsSetJSON } from "@utils";
 
@@ -6,7 +7,8 @@ const OPFS_DIR = "opus_cache";
 const CACHED_STORAGE_KEY = "library_cached";
 
 // In-memory cache for Object URLs to avoid duplicate createObjectURL allocations.
-// Keyed by file name, since a track can hold both a landscape and a square thumb.
+// Keyed by file name, since a track can hold both a landscape and a square thumb,
+// and multiple tracks from the same album share a single art_* file.
 const thumbnailObjectUrls = new Map<string, string>();
 
 // Tracks whose bytes are being written right now, so reconciliation never
@@ -27,17 +29,65 @@ function thumbIdFromFileName(name: string): string {
   return name.replace(/\.thumb$/, "").replace(/\.sq$/, "");
 }
 
+function sharedArtFileName(img?: string): string | null {
+  if (!img || !img.startsWith("/")) return null;
+  return `art_${img.replace(/[^a-zA-Z0-9_-]/g, "_")}.thumb`;
+}
+
+function revokeAndDeleteCachedUrl(name: string) {
+  if (thumbnailObjectUrls.has(name)) {
+    URL.revokeObjectURL(thumbnailObjectUrls.get(name)!);
+    thumbnailObjectUrls.delete(name);
+  }
+}
+
+async function isFileCached(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+): Promise<boolean> {
+  try {
+    const fileHandle = await dir.getFileHandle(name);
+    const file = await fileHandle.getFile();
+    return Boolean(file && file.size > 0);
+  } catch {
+    return false;
+  }
+}
+
 async function removeThumbnailFiles(
   dir: FileSystemDirectoryHandle,
   id: string,
 ) {
   for (const name of thumbFileNames(id)) {
     await dir.removeEntry(name).catch(() => {});
-    if (thumbnailObjectUrls.has(name)) {
-      URL.revokeObjectURL(thumbnailObjectUrls.get(name)!);
-      thumbnailObjectUrls.delete(name);
-    }
+    revokeAndDeleteCachedUrl(name);
   }
+}
+
+async function pruneOrphanedSharedArt(
+  dir: FileSystemDirectoryHandle,
+  survivingIds: Iterable<string>,
+) {
+  const tracks = getAllTracks();
+  const neededArt = new Set<string>();
+  for (const id of survivingIds) {
+    const artName = sharedArtFileName(tracks[id]?.img);
+    if (artName) neededArt.add(artName);
+  }
+  try {
+    // @ts-ignore - values() iterator exists on modern FileSystemDirectoryHandle
+    for await (const entry of dir.values()) {
+      if (
+        entry.kind === "file" &&
+        entry.name.startsWith("art_") &&
+        entry.name.endsWith(".thumb") &&
+        !neededArt.has(entry.name)
+      ) {
+        await dir.removeEntry(entry.name).catch(() => {});
+        revokeAndDeleteCachedUrl(entry.name);
+      }
+    }
+  } catch {}
 }
 
 /**
@@ -100,9 +150,14 @@ export async function getCachedTrackIds(): Promise<string[]> {
     if (!dir) return known;
 
     const files = new Map<string, string[]>();
+    const artFiles: string[] = [];
     // @ts-ignore - values() iterator exists on modern FileSystemDirectoryHandle
     for await (const entry of dir.values()) {
       if (entry.kind !== "file") continue;
+      if (entry.name.startsWith("art_") && entry.name.endsWith(".thumb")) {
+        artFiles.push(entry.name);
+        continue;
+      }
       const id = entry.name.endsWith(".opus")
         ? entry.name.replace(/\.opus$/, "")
         : entry.name.endsWith(".thumb")
@@ -130,13 +185,26 @@ export async function getCachedTrackIds(): Promise<string[]> {
       if (survivors.has(id)) continue;
       for (const name of names) {
         await dir.removeEntry(name).catch(() => {});
-        if (thumbnailObjectUrls.has(name)) {
-          URL.revokeObjectURL(thumbnailObjectUrls.get(name)!);
-          thumbnailObjectUrls.delete(name);
-        }
+        revokeAndDeleteCachedUrl(name);
         pruned++;
       }
     }
+
+    if (artFiles.length && inFlight.size === 0) {
+      const tracks = getAllTracks();
+      const neededArt = new Set<string>();
+      for (const id of survivors) {
+        const artName = sharedArtFileName(tracks[id]?.img);
+        if (artName) neededArt.add(artName);
+      }
+      for (const name of artFiles) {
+        if (neededArt.has(name)) continue;
+        await dir.removeEntry(name).catch(() => {});
+        revokeAndDeleteCachedUrl(name);
+        pruned++;
+      }
+    }
+
     if (pruned) console.log(`[OPFS] Pruned ${pruned} orphaned cache file(s)`);
 
     const ordered = known.filter((id) => survivors.has(id));
@@ -173,9 +241,7 @@ async function isTrackCached(id: string): Promise<boolean> {
   try {
     const dir = await getOpfsAudioDir();
     if (!dir) return false;
-    const fileHandle = await dir.getFileHandle(`${id}.opus`);
-    const file = await fileHandle.getFile();
-    return Boolean(file && file.size > 0);
+    return await isFileCached(dir, `${id}.opus`);
   } catch {
     return false;
   }
@@ -187,40 +253,33 @@ async function isTrackCached(id: string): Promise<boolean> {
 async function isThumbnailCached(
   id: string,
   music?: boolean,
+  img?: string,
 ): Promise<boolean> {
   if (!id) return false;
   try {
     const dir = await getOpfsAudioDir();
     if (!dir) return false;
-    const fileHandle = await dir.getFileHandle(thumbFileName(id, music));
-    const file = await fileHandle.getFile();
-    return Boolean(file && file.size > 0);
+    const shared = sharedArtFileName(img ?? getTrack(id)?.img);
+    if (shared && (await isFileCached(dir, shared))) return true;
+    return await isFileCached(dir, thumbFileName(id, music));
   } catch {
     return false;
   }
 }
 
-/**
- * Retrieves an Object URL for a cached track thumbnail, or null if not found.
- * Pass the same music flag used to build the image url so the cached blob keeps
- * the aspect ratio the caller is about to render.
- */
-export async function getCachedThumbnailUrl(
-  id: string,
-  music?: boolean,
+async function readCachedFileUrl(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+  fallbackMime: string,
 ): Promise<string | null> {
-  if (!id || config.cachingMode === "off") return null;
-  const name = thumbFileName(id, music);
   if (thumbnailObjectUrls.has(name)) {
     return thumbnailObjectUrls.get(name)!;
   }
   try {
-    const dir = await getOpfsAudioDir();
-    if (!dir) return null;
     const fileHandle = await dir.getFileHandle(name);
     const file = await fileHandle.getFile();
     if (!file || file.size === 0) return null;
-    const blob = file.type ? file : file.slice(0, file.size, "image/webp");
+    const blob = file.type ? file : file.slice(0, file.size, fallbackMime);
     const url = URL.createObjectURL(blob);
     thumbnailObjectUrls.set(name, url);
     return url;
@@ -230,48 +289,98 @@ export async function getCachedThumbnailUrl(
 }
 
 /**
+ * Retrieves an Object URL for a cached track thumbnail, or null if not found.
+ * Checks shared album artwork only when `img` is provided; otherwise uses per-track thumbnail files.
+ */
+export async function getCachedThumbnailUrl(
+  id: string,
+  music?: boolean,
+  img?: string,
+): Promise<string | null> {
+  if (!id || config.cachingMode === "off") return null;
+  const shared = sharedArtFileName(img);
+  if (shared && thumbnailObjectUrls.has(shared)) {
+    return thumbnailObjectUrls.get(shared)!;
+  }
+  const perTrack = thumbFileName(id, music);
+  if (thumbnailObjectUrls.has(perTrack)) {
+    return thumbnailObjectUrls.get(perTrack)!;
+  }
+  try {
+    const dir = await getOpfsAudioDir();
+    if (!dir) return null;
+    if (shared) {
+      const url = await readCachedFileUrl(dir, shared, "image/avif");
+      if (url) return url;
+    }
+    return await readCachedFileUrl(dir, perTrack, "image/jpeg");
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Fetches and saves the track's artwork directly to OPFS as part of the audio cache.
- * The primary source is the exact wsrv url the player renders, so a cached thumbnail
- * is never a different crop or aspect ratio than the live one.
+ * Shared album artwork (img starting with "/") is stored once under art_<key>.thumb
+ * so every track in the same album shares a single cached file.
  */
 async function cacheTrackThumbnail(
   id: string,
   music?: boolean,
+  img?: string,
 ): Promise<boolean> {
   if (!id || config.cachingMode === "off") return false;
-  if (await isThumbnailCached(id, music)) return true;
+  const resolvedImg = img ?? getTrack(id)?.img;
+  if (await isThumbnailCached(id, music, resolvedImg)) return true;
 
   try {
     const dir = await getOpfsAudioDir();
     if (!dir) return false;
 
-    const candidates = [
-      generateImageUrl(id, "maxres", music),
-      generateImageUrl(id, "hq", music),
-      generateImageUrl(id, "mq", music),
-    ];
-
+    const sharedName = sharedArtFileName(resolvedImg);
+    let targetName = sharedName || thumbFileName(id, music);
     let res: Response | null = null;
-    for (const url of candidates) {
-      if (!url) continue;
-      try {
-        const attempt = await fetch(url);
-        if (attempt.ok && attempt.body) {
-          res = attempt;
-          break;
-        }
-      } catch {}
+
+    if (sharedName && resolvedImg) {
+      const artCandidates = [
+        generateImageUrl(resolvedImg, "maxres", music, true),
+        generateImageUrl(resolvedImg, "hq", music, true),
+        generateImageUrl(resolvedImg, "mq", music, true),
+      ];
+      for (const url of artCandidates) {
+        if (!url) continue;
+        try {
+          const attempt = await fetch(url, { referrerPolicy: "no-referrer" });
+          if (attempt.ok && attempt.body) {
+            res = attempt;
+            break;
+          }
+        } catch {}
+      }
     }
 
     if (!res) {
-      try {
-        res = await fetch(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`);
-      } catch {}
+      targetName = thumbFileName(id, music);
+      const videoCandidates = [
+        generateImageUrl(id, "maxres", music, true),
+        generateImageUrl(id, "hq", music, true),
+        generateImageUrl(id, "mq", music, true),
+      ];
+      for (const url of videoCandidates) {
+        if (!url) continue;
+        try {
+          const attempt = await fetch(url, { referrerPolicy: "no-referrer" });
+          if (attempt.ok && attempt.body) {
+            res = attempt;
+            break;
+          }
+        } catch {}
+      }
     }
 
     if (!res || !res.ok || !res.body) return false;
 
-    const fileHandle = await dir.getFileHandle(thumbFileName(id, music), {
+    const fileHandle = await dir.getFileHandle(targetName, {
       create: true,
     });
     const writable = await fileHandle.createWritable();
@@ -410,6 +519,9 @@ export async function enforceCacheLimit(): Promise<string[]> {
   // @ts-ignore - values() iterator exists on modern FileSystemDirectoryHandle
   for await (const entry of dir.values()) {
     if (entry.kind === "file") {
+      if (entry.name.startsWith("art_") && entry.name.endsWith(".thumb")) {
+        continue;
+      }
       if (entry.name.endsWith(".opus")) {
         const id = entry.name.replace(/\.opus$/, "");
         sizes.set(id, (sizes.get(id) || 0) + (await entry.getFile()).size);
@@ -446,9 +558,11 @@ export async function enforceCacheLimit(): Promise<string[]> {
   }
 
   if (evicted.length) {
-    writeCachedIds(
-      getCachedTrackIdsSync().filter((id) => !evicted.includes(id)),
+    const surviving = getCachedTrackIdsSync().filter(
+      (id) => !evicted.includes(id),
     );
+    writeCachedIds(surviving);
+    await pruneOrphanedSharedArt(dir, surviving);
     console.log(`[OPFS] Evicted ${evicted.length} track(s)`);
   }
 
@@ -465,7 +579,9 @@ export async function deleteCachedOpus(id: string): Promise<boolean> {
     if (!dir) return false;
     await dir.removeEntry(`${id}.opus`).catch(() => {});
     await removeThumbnailFiles(dir, id);
-    writeCachedIds(getCachedTrackIdsSync().filter((item) => item !== id));
+    const surviving = getCachedTrackIdsSync().filter((item) => item !== id);
+    writeCachedIds(surviving);
+    await pruneOrphanedSharedArt(dir, surviving);
     return true;
   } catch {
     return false;

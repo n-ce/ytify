@@ -74,6 +74,7 @@ export default function Login() {
           oninput={(e) => setEmail(e.target.value)}
           type="email"
           placeholder={t("login_email_placeholder")}
+          autocomplete="email"
           required
           autofocus
           disabled={loading()}
@@ -82,6 +83,7 @@ export default function Login() {
           oninput={(e) => setPw(e.target.value)}
           type="password"
           placeholder={t("login_pw_placeholder")}
+          autocomplete="current-password"
           required
           disabled={!email() || loading()}
         />

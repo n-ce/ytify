@@ -4,7 +4,7 @@
 
 .queuetools {
   z-index: 20;
-  width: max-content !important;
+  width: max-content;
   min-width: 280px;
   max-width: 360px;
   display: grid;
@@ -29,8 +29,8 @@
     padding: var(--size-2) var(--size-2);
     letter-spacing: var(--font-letterspacing-0);
     --liBg: var(--onBg2);
-    background: color-mix(in srgb, var(--liBg), transparent 85%) !important;
-    color: color-mix(in srgb, var(--liBg), var(--text) 50%) !important;
+    background: color-mix(in srgb, var(--liBg), transparent 85%);
+    color: color-mix(in srgb, var(--liBg), var(--text) 50%);
 
     display: flex;
     align-items: center;
@@ -54,4 +54,8 @@
 
 #queuelist {
   margin-bottom: var(--size-fluid-6);
+
+  > a {
+    transition: initial;
+  }
 }

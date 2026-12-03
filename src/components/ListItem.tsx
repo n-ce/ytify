@@ -44,6 +44,7 @@ export default function (data: YTListItem) {
         <img
           ref={img}
           src={getThumbnail()}
+          referrerpolicy="no-referrer"
           onError={handleError}
           onLoad={unravel}
         />

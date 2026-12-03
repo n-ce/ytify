@@ -17,6 +17,7 @@ const CACHING_MODES: CachingMode[] = ["auto", "on-demand", "off"];
  * hub reopens on the same shelf across reloads.
  */
 export type LibraryTab =
+  | "tracks"
   | "quickAccess"
   | "myCollections"
   | "subfeed"
@@ -25,6 +26,7 @@ export type LibraryTab =
   | "albums";
 
 export const LIBRARY_TABS: LibraryTab[] = [
+  "tracks",
   "quickAccess",
   "myCollections",
   "subfeed",

@@ -78,7 +78,7 @@ export default function () {
           setSearchStore(
             "suggestions",
             "data",
-            [...drawer.recentSearches].reverse(),
+            drawer.recentSearches.toReversed(),
           );
         }}
         oninput={async (e) => {
@@ -90,7 +90,7 @@ export default function () {
             setSearchStore(
               "suggestions",
               "data",
-              [...drawer.recentSearches].reverse(),
+              drawer.recentSearches.toReversed(),
             );
             return;
           }

@@ -26,7 +26,7 @@ The system MUST cache audio streams in Origin Private File System.
 - **Trigger**: Configurable — see REQ-CCH-001 (`auto`, `on-demand`, `off`)
 - **Format**: Opus/WebM blob
 - **Key**: Track ID
-- **Artwork**: `<id>.thumb` (16:9) and `<id>.sq.thumb` (square) — see REQ-CCH-008
+- **Artwork**: Shared album art (`art_<key>.thumb`) when `img` starts with `/`, or `<id>.thumb` (16:9) / `<id>.sq.thumb` (square) — see REQ-CCH-008
 - **Eviction**: LRU against `config.cacheLimit` (default 500MB)
 - **Index**: `library_cached` tracks file presence and doubles as LRU order
 
@@ -160,24 +160,22 @@ The system MUST apply a mode or limit change without a reload.
 
 The system MUST cache the same image the player renders, in the shape it is displayed.
 
-- `- Topic` (music) tracks render square; everything else renders 16:9
-- One track id therefore needs two files — `<id>.thumb` and `<id>.sq.thumb`. A
-  single file per id cannot satisfy both consumers, and serving a landscape blob
-  to a square frame is the defect this requirement exists to prevent
-- `generateImageUrl(id, "maxres", music)` is the single source of truth for the
-  player's image. The cache writes that exact URL, so the cached blob and the
-  live URL cannot drift apart
+- Shared album artwork (`img` starting with `/`) is stored once as `art_<key>.thumb`
+  directly from Google's CDN (`-ra` AVIF), avoiding duplicate downloads and files
+  across tracks from the same album
+- Tracks without shared album artwork store `<id>.thumb` (16:9) or `<id>.sq.thumb`
+  (square)
+- `generateImageUrl(img || id, "maxres", music, true)` is the source of truth for
+  CORS-enabled artwork caching (Google CDN `-ra` AVIF when `img` exists, or direct
+  CORS-enabled `i.ytimg.com/vi/<id>/*.jpg` fallback)
 - `getCachedThumbnailUrl`, `isThumbnailCached` and `cacheTrackThumbnail` are all
-  variant-aware. Callers MUST pass the same `music` flag they used to build the
-  URL they are about to render
-- **Origin of the flag**: the player derives it from `data.author` ending in
-  `" - Topic"`; `StreamItem` derives it from its render context. They are
-  independent, which is why both variants are stored rather than one guessed at
-- Write order: artwork (`maxres`) -> `hq` -> `mq`, all via the weserv proxy, then a
-  direct ytimg fallback for resilience
+  variant-aware. Callers MUST pass the same `music` flag and `img` they used to
+  build the URL they are about to render
+- Write order: artwork (`maxres`) -> `hq` -> `mq` via direct CDN with `no-referrer`,
+  falling back to direct video thumbnail when album artwork is unavailable
 - Object URLs are memoised by file name, not by track id, so both variants can be
   live in memory at once
-- Artwork shares the LRU budget with audio and is evicted with it
+- Shared `art_*` files are pruned only when no remaining cached track references them
 
 ### REQ-CCH-009: Cached Collection Lifecycle
 
@@ -186,8 +184,8 @@ The Cached collection and the OPFS directory MUST stay in correspondence.
 **1. Removing a track from the Cached collection deletes its audio and both artwork variants.**
 
 - `removeFromCollection` routes removals to `deleteCachedOpus` when the target is
-  the `cached` key; that clears `<id>.opus`, both `.thumb` variants, and their
-  object URLs
+  the `cached` key; that clears `<id>.opus`, both `.thumb` variants, any unreferenced
+  `art_*.thumb`, and their object URLs
 - Membership and file presence share one storage key (`library_cached`), so what
   the list renders is exactly what removal filters against — no second index to
   drift
@@ -222,9 +220,9 @@ The system MUST reconcile OPFS against `library_cached` on every launch.
 - `getCachedTrackIds()` treats the list as authoritative
 - **Dropped**: list entries with no `.opus` file (the list rendering a track the
   cache does not hold)
-- **Deleted**: files no list entry vouches for, including thumb-only leftovers.
-  Orphan `.opus` files are the ones a wiped or re-synced library strands, and the
-  browser would otherwise hold them indefinitely
+- **Deleted**: files no list entry vouches for, including thumb-only leftovers and
+  unreferenced `art_*.thumb` files. Orphan `.opus` files are the ones a wiped or
+  re-synced library strands, and the browser would otherwise hold them indefinitely
 - **Ordering**: must run after `cleanseLibraryData()`, which can itself strip ids
   from `library_cached` when `library_tracks` has no metadata for them — a state a
   cloud pull produces by rewriting `library_tracks`

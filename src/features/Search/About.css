@@ -3,7 +3,7 @@
   flex-direction: column;
   margin-bottom: var(--size-8);
 
-  svg {
+  .aboutLogo {
     transform: scale(9);
     margin: var(--font-size-7) var(--font-size-6);
   }

@@ -15,10 +15,15 @@ import {
   cleanseLibraryData,
   seedReservedCollections,
 } from "@modules/library";
+import { initTrackStore } from "@modules/trackStore";
 import { player } from "@modules/playback";
 import { getCachedTrackIds } from "@modules/audioCache";
 
 export default async function () {
+  // Ensure track store and reserved collections are initialized before any routing/rendering
+  await initTrackStore();
+  seedReservedCollections();
+
   // Handle /s/:id, /:prefix/:slug, /album/:id, /artist/:id, /channel/:id, /playlist/:id URLs by transforming them internally
   const pathParts = location.pathname.split("/");
   if (pathParts.length === 3) {
@@ -56,7 +61,7 @@ export default async function () {
   const album = params.get("album");
 
   if (collection || shared)
-    fetchCollection(collection || shared, Boolean(shared));
+    await fetchCollection(collection || shared, Boolean(shared));
   else if (channel) getList(channel, "channel");
   else if (playlist) getList(playlist, "playlist");
   else if (artist) getList(artist, "artist");
@@ -106,7 +111,6 @@ export default async function () {
       });
     });
 
-  seedReservedCollections();
   cleanseLibraryData();
 
   // Must follow cleanseLibraryData, which can strip ids from the cached list.

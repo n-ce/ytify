@@ -5,11 +5,11 @@ import {
   removeFromCollection,
 } from "@modules/library";
 import { createEffect, createSignal } from "solid-js";
-import { isTopicAuthor } from "@utils";
+import { isTrackMusic } from "@utils";
 
 export default function () {
   const item = () => store.actionsMenu || playerStore.stream;
-  const isMusic = () => isTopicAuthor(item().author);
+  const isMusic = () => isTrackMusic(item());
   const collection = () => (isMusic() ? "favorites" : "liked");
   const icon = () => (isMusic() ? "ri-heart" : "ri-thumb-up");
 

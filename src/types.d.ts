@@ -14,17 +14,25 @@ declare global {
     width: number;
     height: number;
   }
+
+  interface ArtistCredit {
+    name: string;
+    id?: string;
+  }
+
   // For Library Usage
   interface TrackItem {
     id: string;
     title: string;
     duration: string;
-    author: string;
-    authorId: string;
+    artists?: ArtistCredit[]; // Present for songs
+    author?: string; // Present for videos (channel name)
+    authorId?: string; // Present for videos (channel ID)
     img?: string;
-    modified?: number;
     albumId?: string;
     albumTitle?: string;
+    subtext?: string;
+    modified?: number;
     context?: {
       src: Context;
       id: string;
@@ -32,9 +40,6 @@ declare global {
   }
   // For Network Usage
   interface YTItem extends TrackItem {
-    img?: string;
-    albumId?: string;
-    albumTitle?: string;
     subtext?: string;
     type: "video" | "song";
   }

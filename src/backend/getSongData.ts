@@ -3,16 +3,19 @@ import {
   getClient,
   getVideoId,
   formatThumbnailId,
-  formatTopicAuthor,
-  isCorruptedArtist,
+  stripTopic,
+  extractMusicArtists,
 } from "./utils.js";
+import getCatalog, { resolveAlbumMetadata } from "./getCatalog.js";
 
 export interface ResolvedSongData {
-  author: string;
-  authorId: string;
   title: string;
+  artists: ArtistCredit[];
+  author?: string;
+  authorId?: string;
   albumId?: string;
   albumTitle?: string;
+  img?: string;
   thumbnailId?: string;
   matchedSongId?: string;
 }
@@ -28,42 +31,22 @@ export function isSquareThumbnail(id?: string): boolean {
 }
 
 /**
- * Extracts and normalizes metadata from a YouTube Music search song item.
+ * Extracts and normalizes metadata from a YouTube Music song list item.
  */
-function extractSongMetadata(
+async function extractSongMetadata(
   item: YTNodes.MusicResponsiveListItem,
   targetId: string,
-): ResolvedSongData | null {
+  fallbackAlbum?: { id?: string; title?: string; thumbnailId?: string },
+  fallbackArtists?: ArtistCredit[],
+): Promise<ResolvedSongData | null> {
   const cleanTitle =
     item.title?.toString() || item.flex_columns?.[0]?.title?.toString() || "";
 
-  let rawArtist = "";
-  let authorId = "";
-
-  if (
-    item.artists?.length &&
-    item.artists[0]?.name &&
-    !isCorruptedArtist(item.artists[0].name)
-  ) {
-    rawArtist = item.artists
-      .map((a: any) => a.name)
-      .filter(Boolean)
-      .join(", ");
-    authorId = item.artists[0]?.channel_id || "";
-  } else if (
-    (item as any).authors?.length &&
-    (item as any).authors[0]?.name &&
-    !isCorruptedArtist((item as any).authors[0].name)
-  ) {
-    rawArtist = (item as any).authors
-      .map((a: any) => a.name)
-      .filter(Boolean)
-      .join(", ");
-    authorId = (item as any).authors[0]?.channel_id || "";
-  } else if (item.author?.name && !isCorruptedArtist(item.author.name)) {
-    rawArtist = item.author.name;
-    authorId = (item.author as any).channel_id || (item.author as any).id || "";
+  let resolvedArtists = extractMusicArtists(item);
+  if (resolvedArtists.length === 0 && fallbackArtists?.length) {
+    resolvedArtists = fallbackArtists;
   }
+  if (resolvedArtists.length === 0) return null;
 
   const flexRuns =
     item.flex_columns?.[1]?.title?.runs || item.subtitle?.runs || [];
@@ -71,7 +54,6 @@ function extractSongMetadata(
   let flexAlbumId = "";
 
   if (flexRuns.length > 0) {
-    const artistRuns: string[] = [];
     let bulletIndex = 0;
     for (const r of flexRuns as any[]) {
       const text = r.text || "";
@@ -79,107 +61,160 @@ function extractSongMetadata(
         bulletIndex++;
         continue;
       }
-      if (bulletIndex === 0) {
-        artistRuns.push(text);
-        if (!authorId && r.endpoint?.payload?.browseId?.startsWith("UC")) {
-          authorId = r.endpoint.payload.browseId;
-        }
-      } else {
+      if (bulletIndex > 0) {
         const trimmed = text.trim();
-        if (r.endpoint?.payload?.browseId?.startsWith("MPRE")) {
+        if (
+          r.endpoint?.payload?.browseId?.startsWith("MPRE") ||
+          r.endpoint?.payload?.browseId?.startsWith("OLAK") ||
+          r.endpoint?.payload?.playlistId?.startsWith("OLAK")
+        ) {
           flexAlbumTitle = trimmed;
-          flexAlbumId = r.endpoint.payload.browseId;
+          flexAlbumId =
+            r.endpoint.payload.browseId || r.endpoint.payload.playlistId;
+        } else if (
+          !flexAlbumTitle &&
+          bulletIndex === 1 &&
+          !r.endpoint?.payload?.browseId?.startsWith("UC")
+        ) {
+          flexAlbumTitle = trimmed;
         }
       }
     }
-    if (!rawArtist && artistRuns.length > 0) {
-      const joined = artistRuns.join("").trim();
-      if (!isCorruptedArtist(joined)) {
-        rawArtist = joined;
-      }
-    }
   }
-
-  if (!authorId && item.menu?.items) {
-    for (const m of item.menu.items as any[]) {
-      const browseId = m.endpoint?.payload?.browseId;
-      if (browseId?.startsWith("UC")) {
-        authorId = browseId;
-        break;
-      }
-    }
-  }
-
-  if (!rawArtist || isCorruptedArtist(rawArtist)) return null;
-
-  const author = formatTopicAuthor(rawArtist);
 
   // Album resolution
-  let albumId = item.album?.id || flexAlbumId;
-  let albumTitle = item.album?.name || flexAlbumTitle;
+  let albumId = item.album?.id || flexAlbumId || fallbackAlbum?.id;
+  let albumTitle =
+    item.album?.name ||
+    (item.album as any)?.title ||
+    flexAlbumTitle ||
+    fallbackAlbum?.title;
 
-  if (!albumId && item.menu?.items) {
+  if ((!albumId || !albumTitle) && item.menu?.items) {
     const albumItem = item.menu.items.find(
       (i: any) =>
         i.endpoint?.payload?.playlistId?.startsWith("OLAK") ||
-        i.endpoint?.payload?.browseId?.startsWith("MPRE"),
+        i.endpoint?.payload?.browseId?.startsWith("MPRE") ||
+        i.endpoint?.payload?.browseId?.startsWith("OLAK") ||
+        i.icon_type === "ALBUM",
     );
     if (albumItem) {
       albumId =
-        (albumItem as any).endpoint.payload.playlistId ||
-        (albumItem as any).endpoint.payload.browseId;
-      albumTitle = albumTitle || (albumItem as any).text?.toString();
+        albumId ||
+        (albumItem as any).endpoint?.payload?.playlistId ||
+        (albumItem as any).endpoint?.payload?.browseId;
+      albumTitle =
+        albumTitle ||
+        (albumItem as any).text?.toString() ||
+        (albumItem as any).title?.toString();
     }
   }
 
   const rawThumb = formatThumbnailId(item.thumbnail?.contents?.[0]?.url);
-  const thumbnailId = isSquareThumbnail(rawThumb) ? rawThumb : undefined;
+  let thumbnailId = isSquareThumbnail(rawThumb)
+    ? rawThumb
+    : fallbackAlbum?.thumbnailId;
+
+  // Enrich from Moods-And-Genres-Dataset album metadata if missing albumTitle or thumbnail
+  if (albumId && (!albumTitle || !thumbnailId)) {
+    const albumMeta = await resolveAlbumMetadata(albumId).catch(() => null);
+    if (albumMeta) {
+      if (!albumTitle && albumMeta.title) albumTitle = albumMeta.title;
+      if (!thumbnailId && albumMeta.thumbnailId) {
+        thumbnailId = formatThumbnailId(albumMeta.thumbnailId);
+      }
+    }
+  }
+
+  const img = thumbnailId;
   const matchedSongId = getVideoId(item) || targetId;
 
   return {
-    author,
-    authorId,
+    artists: resolvedArtists,
     title: cleanTitle,
     albumId: albumId || undefined,
     albumTitle: albumTitle || undefined,
+    img,
     thumbnailId,
     matchedSongId,
   };
 }
 
 /**
- * Resolves metadata specifically for a song by ID using YouTube Music song search.
+ * Resolves metadata specifically for a song by ID using YouTube Music song search,
+ * falling back to its known album payload when search does not match the ID directly.
  */
 export async function resolveSongData(
   id: string,
+  fallback?: ResolvedSongData,
 ): Promise<ResolvedSongData | null> {
   if (!id) return null;
 
   try {
     const yt = await getClient();
-    const results = await yt.music.search(id, { type: "song" });
-    const contents = results.songs?.contents || [];
-    if (contents.length === 0) return null;
-
     let matchedSong: YTNodes.MusicResponsiveListItem | null = null;
 
-    for (const node of contents) {
-      if (node.is(YTNodes.MusicResponsiveListItem)) {
-        const item = node.as(YTNodes.MusicResponsiveListItem);
-        const vid = getVideoId(item);
-        if (vid && vid === id) {
-          matchedSong = item;
-          break;
+    try {
+      const results = await yt.music.search(id, { type: "song" });
+      const contents = results.songs?.contents || [];
+
+      for (const node of contents) {
+        if (node.is(YTNodes.MusicResponsiveListItem)) {
+          const item = node.as(YTNodes.MusicResponsiveListItem);
+          const vid = getVideoId(item);
+          if (vid && vid === id) {
+            matchedSong = item;
+            break;
+          }
         }
       }
-    }
-
-    if (!matchedSong && contents[0].is(YTNodes.MusicResponsiveListItem)) {
-      matchedSong = contents[0].as(YTNodes.MusicResponsiveListItem);
-    }
+    } catch {}
 
     if (matchedSong) {
-      return extractSongMetadata(matchedSong, id);
+      return await extractSongMetadata(matchedSong, id);
+    }
+
+    // Fallback: if this track's albumId is known from catalog shards, resolve exact track/title inside its album
+    if (fallback?.albumId) {
+      try {
+        const album = await yt.music.getAlbum(fallback.albumId);
+        const header = album.header as any;
+        const albumHeaderTitle =
+          header?.title?.toString()?.trim() || fallback.albumTitle;
+        const rawHeaderThumb = formatThumbnailId(
+          header?.thumbnail?.contents?.[0]?.url,
+        );
+        const albumHeaderThumb = isSquareThumbnail(rawHeaderThumb)
+          ? rawHeaderThumb
+          : fallback.thumbnailId;
+        const albumHeaderArtists = extractMusicArtists(header);
+        const fallbackTrackArtists = albumHeaderArtists.length
+          ? albumHeaderArtists
+          : fallback.artists;
+        const albumContents = album.contents || [];
+        const normTargetTitle = fallback.title?.trim().toLowerCase();
+        for (const node of albumContents) {
+          if (!node.is(YTNodes.MusicResponsiveListItem)) continue;
+          const item = node.as(YTNodes.MusicResponsiveListItem);
+          const vid = getVideoId(item);
+          const itemTitle = item.title?.toString().trim().toLowerCase();
+          if (
+            (vid && vid === id) ||
+            (normTargetTitle && itemTitle === normTargetTitle)
+          ) {
+            return await extractSongMetadata(
+              item,
+              id,
+              {
+                id: fallback.albumId,
+                title: albumHeaderTitle,
+                thumbnailId: albumHeaderThumb,
+              },
+              fallbackTrackArtists,
+            );
+          }
+        }
+      } catch {}
     }
 
     return null;
@@ -191,6 +226,8 @@ export async function resolveSongData(
 
 /**
  * Batch-resolves song data for IDs.
+ * First queries Moods-And-Genres-Dataset shards and album files as authoritative source.
+ * Falls back to YouTube Music search for unindexed songs or collapsed multi-artist entries.
  */
 export async function getSongData(
   ids: string[] | string,
@@ -214,17 +251,102 @@ export async function getSongData(
     return { resolved, failed };
   }
 
-  // Step 2: Resolve remaining items via search with concurrency limit
+  // Step 2: Query Moods-And-Genres-Dataset shards first (zero YouTube API rate limiting)
+  let pendingIds: string[] = [];
+  const datasetFallback: Record<string, ResolvedSongData> = {};
+
+  try {
+    const catalogResult = await getCatalog(missingFromMemory);
+    for (const [id, track] of Object.entries(catalogResult.resolved)) {
+      if (track.isSong || track.type === "song") {
+        const songData: ResolvedSongData = {
+          artists: track.artists?.length
+            ? track.artists
+            : [
+                {
+                  name: stripTopic(track.author),
+                  id: track.authorId || undefined,
+                },
+              ],
+          title: track.title,
+          albumId: track.albumId,
+          albumTitle: track.albumTitle,
+          img: track.img,
+          thumbnailId: track.thumbnailId,
+          matchedSongId: track.id,
+        };
+
+        const hasCommaArtist =
+          songData.artists.length === 1 &&
+          songData.artists[0].name.includes(",");
+
+        // If dataset has complete metadata (including albumTitle and split artist credits), we are done
+        if (songData.albumTitle && !hasCommaArtist) {
+          resolved[id] = songData;
+          if (fastCache.size > 5000) fastCache.clear();
+          fastCache.set(id, songData);
+        } else {
+          // Keep dataset metadata as fallback in case search fails or rate limits
+          datasetFallback[id] = songData;
+          pendingIds.push(id);
+        }
+      }
+    }
+    for (const id of catalogResult.unresolved) {
+      pendingIds.push(id);
+    }
+  } catch (err) {
+    console.warn(
+      "[getSongData] Dataset catalog resolution error, falling back to search:",
+      err,
+    );
+    pendingIds = missingFromMemory;
+  }
+
+  if (pendingIds.length === 0) {
+    return { resolved, failed };
+  }
+
+  // Step 3: Resolve remaining items via search with concurrency limit
   const CONCURRENCY = 3;
-  for (let i = 0; i < missingFromMemory.length; i += CONCURRENCY) {
-    const slice = missingFromMemory.slice(i, i + CONCURRENCY);
+  for (let i = 0; i < pendingIds.length; i += CONCURRENCY) {
+    const slice = pendingIds.slice(i, i + CONCURRENCY);
     await Promise.all(
       slice.map(async (id) => {
-        const result = await resolveSongData(id);
+        const fallback = datasetFallback[id];
+        const result = await resolveSongData(id, fallback);
         if (result) {
-          resolved[id] = result;
+          const fallbackHasCommaArtist =
+            fallback?.artists?.length === 1 &&
+            fallback.artists[0].name.includes(",");
+          const merged: ResolvedSongData = fallback
+            ? {
+                ...result,
+                title: fallback.title || result.title,
+                matchedSongId: fallback.matchedSongId || result.matchedSongId,
+                albumId: fallback.albumId || result.albumId,
+                albumTitle: result.albumTitle || fallback.albumTitle,
+                img: fallback.img || result.img,
+                thumbnailId: fallback.thumbnailId || result.thumbnailId,
+                artists:
+                  result.artists?.length &&
+                  (result.artists.length > 1 ||
+                    fallbackHasCommaArtist ||
+                    !fallback.artists?.length)
+                    ? result.artists
+                    : fallback.artists?.length
+                      ? fallback.artists
+                      : [],
+              }
+            : result;
+
+          resolved[id] = merged;
           if (fastCache.size > 5000) fastCache.clear();
-          fastCache.set(id, result);
+          fastCache.set(id, merged);
+        } else if (fallback) {
+          resolved[id] = fallback;
+          if (fastCache.size > 5000) fastCache.clear();
+          fastCache.set(id, fallback);
         } else {
           failed.push(id);
         }

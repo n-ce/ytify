@@ -6,6 +6,9 @@ interface TrackItem {
   duration: string;
   author: string;
   authorId: string;
+  img?: string;
+  albumId?: string;
+  albumTitle?: string;
   modified?: number;
   [key: string]: unknown;
 }

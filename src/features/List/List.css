@@ -85,14 +85,6 @@
   }
 }
 
-.marked {
-  filter: invert();
-
-  img {
-    filter: invert();
-  }
-}
-
 .list-thumbnail {
   border-radius: var(--roundness);
 }
@@ -139,11 +131,11 @@
 }
 
 /*
- * Albums in landscape: artwork pinned left, tracklist scrolls on the right.
+ * Albums on wide screens: artwork pinned left, tracklist scrolls on the right.
  * Scoped to the album section (id selector) so it beats the generic
  * right-panel grid/scroll rules regardless of stylesheet order.
  */
-@media (orientation: landscape) {
+@media (min-width: 769px) {
   #listSection.album-section {
     display: flex;
     flex-direction: column;
@@ -184,7 +176,7 @@
         width: auto;
         height: auto;
         margin: 0;
-        gap: 0 !important;
+        gap: 0;
         overflow-x: hidden;
         overflow-y: auto;
         border-radius: var(--roundness);

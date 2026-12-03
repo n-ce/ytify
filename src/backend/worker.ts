@@ -150,11 +150,9 @@ export default {
       // Optional external deliverability check. Fail-open: only an explicit
       // INVALID verdict rejects, so outages/timeouts never block a login.
       const validatorUrl = `https://rapid-email-verifier.fly.dev/api/validate?email=${encodeURIComponent(trimmedEmail)}`;
-      const validatorAbort = new AbortController();
-      const validatorTimeout = setTimeout(() => validatorAbort.abort(), 3000);
       try {
         const emailResponse = await fetch(validatorUrl, {
-          signal: validatorAbort.signal,
+          signal: AbortSignal.timeout(3000),
         });
         if (emailResponse.ok) {
           const emailData = (await emailResponse.json()) as {
@@ -172,8 +170,6 @@ export default {
           "Optional email validator check skipped/timed out:",
           error,
         );
-      } finally {
-        clearTimeout(validatorTimeout);
       }
 
       const normalizedEmail = trimmedEmail.toLowerCase();

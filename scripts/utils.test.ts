@@ -139,20 +139,38 @@ describe("image helpers", () => {
     expect(pickImage(undefined, null)).toBe("");
   });
 
-  test("generateImageUrl builds video and artwork URLs", () => {
+  test("generateImageUrl builds direct CDN AVIF and YouTube URLs without wsrv", () => {
     expect(generateImageUrl("dQw4w9WgXcQ", "mq")).toBe(
-      "https://wsrv.nl?url=https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp",
+      "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp",
     );
     expect(generateImageUrl("dQw4w9WgXcQ", "mq", true)).toBe(
-      "https://wsrv.nl?url=https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp&w=180&h=180&fit=cover",
+      "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp",
+    );
+    expect(generateImageUrl("dQw4w9WgXcQ", "mq", true, true)).toBe(
+      "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
     );
     expect(generateImageUrl("", "mq")).toBe("");
     expect(generateImageUrl("maxresdefault", "mq")).toBe("");
     expect(generateImageUrl("dQw4w9WgXcQ", "maxres")).toBe(
-      "https://wsrv.nl?url=https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp",
+      "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp",
+    );
+    expect(generateImageUrl("dQw4w9WgXcQ", "720")).toBe(
+      "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp",
     );
     expect(generateImageUrl("/ytc/avatar", "mq")).toBe(
-      "https://wsrv.nl?url=https://yt3.googleusercontent.com/ytc/avatar=s720-c-k-c0x00ffffff-no-rj&output=webp&w=180",
+      "https://yt3.googleusercontent.com/ytc/avatar=s180-c-k-c0x00ffffff-no-ra",
+    );
+    expect(generateImageUrl("/album_art", "mq", true)).toBe(
+      "https://yt3.googleusercontent.com/album_art=w180-h180-ra",
+    );
+    expect(generateImageUrl("/album_art", "hq", true)).toBe(
+      "https://yt3.googleusercontent.com/album_art=w360-h360-ra",
+    );
+    expect(generateImageUrl("/album_art", "maxres", true)).toBe(
+      "https://yt3.googleusercontent.com/album_art=w720-h720-ra",
+    );
+    expect(generateImageUrl("/album_art", "720", true)).toBe(
+      "https://yt3.googleusercontent.com/album_art=w720-h720-ra",
     );
   });
 });

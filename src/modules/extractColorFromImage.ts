@@ -14,7 +14,8 @@ export default async function (
   await new Promise((resolve, reject) => {
     canvasImg.onload = resolve;
     canvasImg.onerror = reject;
-    canvasImg.crossOrigin = "";
+    canvasImg.referrerPolicy = "no-referrer";
+    canvasImg.crossOrigin = "anonymous";
     canvasImg.src = src;
   });
 

@@ -1,5 +1,5 @@
 import { playerStore } from "@stores";
-import { hostResolver } from "@utils";
+import { hostResolver, getTrackAuthor } from "@utils";
 
 export default function () {
   return (
@@ -11,9 +11,7 @@ export default function () {
       >
         {playerStore.status || playerStore.stream.title}
       </a>
-      <p id="author">
-        {playerStore.stream.author?.replace("- Topic", "") ?? ""}
-      </p>
+      <p id="author">{getTrackAuthor(playerStore.stream)}</p>
     </div>
   );
 }

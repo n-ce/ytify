@@ -14,6 +14,7 @@ import {
   generateImageUrl,
   sortCollection,
   normalizeText,
+  getTrackAuthor,
   type SortBy,
 } from "@utils";
 import { librarySections, setConfig, config, setDrawer } from "@config";
@@ -81,7 +82,7 @@ export default function () {
       if (!item) return false;
       return (
         normalizeText(item.title).includes(query) ||
-        normalizeText(item.author).includes(query)
+        normalizeText(getTrackAuthor(item)).includes(query)
       );
     });
   };
@@ -386,9 +387,10 @@ export default function () {
         <div class="album-layout">
           <Show when={config.loadImage}>
             <img
-              src={generateImageUrl(listStore.img, "720")}
+              src={generateImageUrl(listStore.img, "720", isAlbum())}
               alt={listStore.name}
               class="list-thumbnail"
+              referrerpolicy="no-referrer"
             />
           </Show>
           {renderResults()}

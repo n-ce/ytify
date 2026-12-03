@@ -31,7 +31,7 @@
       width: 100%;
       outline: none;
       background: none;
-      color: none;
+      color: inherit;
       font-size: var(--font-size-1);
 
       &::-webkit-search-cancel-button {

@@ -20,6 +20,7 @@ export interface CatalogTrack {
   thumbnailId?: string;
   albumId?: string;
   albumTitle?: string;
+  artists?: Array<{ name: string; id?: string }>;
   source: "catalog_shard";
 }
 
@@ -28,15 +29,17 @@ export interface CatalogResolveResult {
   unresolved: string[];
 }
 
+export { getShardName };
+
 const DATASET_BASE_URL =
   "https://raw.githubusercontent.com/n-ce/Moods-And-Genres-Dataset/main/data";
 
 const shardCache = new Map<string, Promise<Record<string, any>>>();
-let albumsPromise: Promise<Record<string, any>> | null = null;
+let albumsCache = new Map<string, Promise<Record<string, any>>>();
 
 export function clearCatalogCacheForTests(): void {
   shardCache.clear();
-  albumsPromise = null;
+  albumsCache.clear();
 }
 
 async function fetchJson<T>(
@@ -52,12 +55,11 @@ async function fetchJson<T>(
   }
 }
 
-function loadShard(
-  type: "songs" | "videos",
+function loadTrackShard(
   shard: string,
   env?: { CATALOG_BASE_URL?: string },
 ): Promise<Record<string, any>> {
-  const key = `${type}/${shard}`;
+  const key = `tracks/${shard}`;
   let pending = shardCache.get(key);
   if (!pending) {
     pending = fetchJson<Record<string, any>>(`${key}.json`, env).then(
@@ -75,22 +77,63 @@ function loadShard(
   return pending;
 }
 
-function loadAlbums(env?: {
-  CATALOG_BASE_URL?: string;
-}): Promise<Record<string, any>> {
-  if (!albumsPromise) {
-    albumsPromise = fetchJson<Record<string, any>>("albums.json", env).then(
+export function loadAlbumFile(
+  type: "MPREb_" | "OLAK5uy_",
+  env?: { CATALOG_BASE_URL?: string },
+): Promise<Record<string, any>> {
+  const key = `${type}.json`;
+  let pending = albumsCache.get(key);
+  if (!pending) {
+    pending = fetchJson<Record<string, any>>(key, env).then(
       (data) => {
-        if (!data) albumsPromise = null;
+        if (!data) albumsCache.delete(key);
         return data || {};
       },
       () => {
-        albumsPromise = null;
+        albumsCache.delete(key);
         return {};
       },
     );
+    albumsCache.set(key, pending);
   }
-  return albumsPromise;
+  return pending;
+}
+
+export async function resolveAlbumMetadata(
+  albumId?: string,
+  env?: { CATALOG_BASE_URL?: string },
+): Promise<{ title?: string; thumbnailId?: string } | null> {
+  if (!albumId) return null;
+
+  if (albumId.startsWith("MPREb_")) {
+    const stripped = albumId.slice("MPREb_".length);
+    const mpre = await loadAlbumFile("MPREb_", env);
+    const album = mpre[stripped] || mpre[albumId];
+    if (album) return { title: album.title, thumbnailId: album.thumbnailId };
+  } else if (albumId.startsWith("OLAK5uy_")) {
+    const stripped = albumId.slice("OLAK5uy_".length);
+    const olak = await loadAlbumFile("OLAK5uy_", env);
+    const album = olak[stripped] || olak[albumId];
+    if (album) return { title: album.title, thumbnailId: album.thumbnailId };
+  } else {
+    // Try both
+    const olak = await loadAlbumFile("OLAK5uy_", env);
+    if (olak[albumId]) {
+      return {
+        title: olak[albumId].title,
+        thumbnailId: olak[albumId].thumbnailId,
+      };
+    }
+    const mpre = await loadAlbumFile("MPREb_", env);
+    if (mpre[albumId]) {
+      return {
+        title: mpre[albumId].title,
+        thumbnailId: mpre[albumId].thumbnailId,
+      };
+    }
+  }
+
+  return null;
 }
 
 function toTrack(
@@ -98,6 +141,7 @@ function toTrack(
   raw: any,
   isSong: boolean,
   albumTitle?: string,
+  albumThumbId?: string,
 ): CatalogTrack {
   const durationSeconds = raw.duration || 0;
   const duration = formatDuration(
@@ -117,19 +161,29 @@ function toTrack(
   };
 
   if (isSong) {
-    if (raw.thumbnailId) {
-      track.thumbnailId = raw.thumbnailId;
-      track.img = formatThumbnailId(raw.thumbnailId);
+    const thumb = raw.thumbnailId || albumThumbId;
+    if (thumb) {
+      track.thumbnailId = thumb;
+      track.img = formatThumbnailId(thumb);
     }
     if (raw.albumId) track.albumId = raw.albumId;
     if (albumTitle) track.albumTitle = albumTitle;
+
+    if (Array.isArray(raw.artists) && raw.artists.length > 0) {
+      track.artists = raw.artists;
+    } else if (raw.author) {
+      const cleanAuthor = stripTopic(raw.author);
+      track.artists = [{ name: cleanAuthor, id: raw.authorId || undefined }];
+    }
+    delete (track as any).author;
+    delete (track as any).authorId;
   }
 
   return track;
 }
 
 /**
- * Resolves track IDs against Moods-And-Genres-Dataset shards (songs/ and videos/).
+ * Resolves track IDs against Moods-And-Genres-Dataset shards (tracks/{shard}.json).
  * Fetches directly from the online repository with in-memory promise caching.
  */
 export default async function getCatalog(
@@ -158,34 +212,26 @@ export default async function getCatalog(
 
   await Promise.all(
     Array.from(shardMap.entries()).map(async ([shard, shardIds]) => {
-      const songShard = await loadShard("songs", shard, env);
-      const missing: string[] = [];
-
-      // Check if any songs in this shard have an albumId to fetch albums once
-      const needsAlbums = shardIds.some((id) => songShard[id]?.albumId);
-      const albums = needsAlbums ? await loadAlbums(env) : null;
+      const trackShard = await loadTrackShard(shard, env);
 
       for (const id of shardIds) {
-        const song = songShard[id];
-        if (song) {
-          const albumTitle = song.albumId
-            ? albums?.[song.albumId]?.title
-            : undefined;
-          resolved[id] = toTrack(id, song, true, albumTitle);
-        } else {
-          missing.push(id);
-        }
-      }
+        const item = trackShard[id];
+        if (item) {
+          const isSong = item.type === "song" || Boolean(item.albumId);
+          let albumTitle: string | undefined;
+          let albumThumbId: string | undefined;
 
-      if (missing.length > 0) {
-        const videoShard = await loadShard("videos", shard, env);
-        for (const id of missing) {
-          const video = videoShard[id];
-          if (video) {
-            resolved[id] = toTrack(id, video, false);
-          } else {
-            unresolved.push(id);
+          if (isSong && item.albumId) {
+            const albumInfo = await resolveAlbumMetadata(item.albumId, env);
+            if (albumInfo) {
+              albumTitle = albumInfo.title;
+              albumThumbId = albumInfo.thumbnailId;
+            }
           }
+
+          resolved[id] = toTrack(id, item, isSong, albumTitle, albumThumbId);
+        } else {
+          unresolved.push(id);
         }
       }
     }),

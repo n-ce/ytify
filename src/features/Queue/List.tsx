@@ -26,7 +26,12 @@ export default function () {
             author={item.author}
             duration={item.duration}
             authorId={item.authorId}
-            type="video"
+            artists={item.artists}
+            albumId={item.albumId}
+            albumTitle={item.albumTitle}
+            img={item.img}
+            subtext={item.subtext}
+            type={item.artists?.length ? "song" : "video"}
             draggable={true}
             removeMode={queueStore.removeMode}
             context={item.context}

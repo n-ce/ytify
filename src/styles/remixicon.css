@@ -1,7 +1,7 @@
 /*
 * Auto-generated RemixIcon subset
-* Total icons: 65
-* Generated at: 2026-11-12T20:03:04.688Z
+* Total icons: 66
+* Generated at: 2026-12-02T14:46:25.141Z
 */
 
 @font-face {
@@ -184,6 +184,10 @@
 
 .ri-search-2-line:before {
   content: "\f0cd";
+}
+
+.ri-search-line:before {
+  content: "\f0d1";
 }
 
 .ri-settings-line:before {

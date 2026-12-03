@@ -38,7 +38,6 @@ export default function () {
 
   const [activeTab, setActiveTab] = createSignal<LibraryTab>(config.libraryTab);
   const [sortMode, setSortMode] = createSignal<LibrarySort>(config.librarySort);
-  const [isSearching, setIsSearching] = createSignal(false);
 
   onMount(() => {
     setNavStore("library", "ref", libraryRef);
@@ -84,6 +83,11 @@ export default function () {
   const tabs = createMemo<ChoiceChipOption<LibraryTab>[]>(() => {
     const sections = librarySections();
     const items: ChoiceChipOption<LibraryTab>[] = [
+      {
+        value: "tracks",
+        label: t("library_tracks"),
+        icon: "ri-search-line",
+      },
       {
         value: "quickAccess",
         label: t("library_quick_access"),
@@ -144,58 +148,52 @@ export default function () {
         <HeaderActions />
       </header>
 
-      <LocalSearch
-        onQueryChange={(query) => setIsSearching(Boolean(query.trim()))}
-      />
-
-      <Show when={!isSearching()}>
-        <div class="library-tabs-row">
-          <button
-            type="button"
-            class="library-sort"
-            aria-label={t(
-              sortMode() === "name" ? "list_sort_name" : "list_sort_modified",
-            )}
-            onclick={toggleSort}
-          >
-            <i
-              class={sortMode() === "name" ? "ri-sort-asc" : "ri-sort-desc"}
-            ></i>
-          </button>
-          <ChoiceChips
-            class="library-tabs"
-            ariaLabel={t("nav_library")}
-            options={tabs()}
-            value={activeTab()}
-            onSelect={selectTab}
-          />
-        </div>
-
-        <Show when={activeTab() === "quickAccess"}>
-          <Collections scope="quickAccess" sort={sortMode()} />
-        </Show>
-
-        <Show when={activeTab() === "myCollections"}>
-          <Collections scope="myCollections" sort={sortMode()} />
-        </Show>
-
-        <Show when={activeTab() === "subfeed" && librarySections().subfeed}>
-          <SubFeed />
-        </Show>
-
-        <Show when={activeTab() === "featured" && librarySections().featured}>
-          <Featured />
-        </Show>
-
-        <Show
-          when={activeTab() === "playlists" && libraryPlaylists().length > 0}
+      <div class="library-tabs-row">
+        <button
+          type="button"
+          class="library-sort"
+          aria-label={t(
+            sortMode() === "name" ? "list_sort_name" : "list_sort_modified",
+          )}
+          onclick={toggleSort}
         >
-          <Carousel items={sortedPlaylists()} itemType="playlist" wrap />
-        </Show>
+          <i class={sortMode() === "name" ? "ri-sort-asc" : "ri-sort-desc"}></i>
+        </button>
+        <ChoiceChips
+          class="library-tabs"
+          ariaLabel={t("nav_library")}
+          options={tabs()}
+          value={activeTab()}
+          onSelect={selectTab}
+        />
+      </div>
 
-        <Show when={activeTab() === "albums" && libraryAlbums().length > 0}>
-          <Carousel items={sortedAlbums()} itemType="album" wrap />
-        </Show>
+      <Show when={activeTab() === "tracks"}>
+        <LocalSearch sort={sortMode()} />
+      </Show>
+
+      <Show when={activeTab() === "quickAccess"}>
+        <Collections scope="quickAccess" sort={sortMode()} />
+      </Show>
+
+      <Show when={activeTab() === "myCollections"}>
+        <Collections scope="myCollections" sort={sortMode()} />
+      </Show>
+
+      <Show when={activeTab() === "subfeed" && librarySections().subfeed}>
+        <SubFeed />
+      </Show>
+
+      <Show when={activeTab() === "featured" && librarySections().featured}>
+        <Featured />
+      </Show>
+
+      <Show when={activeTab() === "playlists" && libraryPlaylists().length > 0}>
+        <Carousel items={sortedPlaylists()} itemType="playlist" wrap />
+      </Show>
+
+      <Show when={activeTab() === "albums" && libraryAlbums().length > 0}>
+        <Carousel items={sortedAlbums()} itemType="album" wrap />
       </Show>
     </section>
   );

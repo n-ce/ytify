@@ -2,6 +2,7 @@ import { Accessor, For, Show, lazy } from "solid-js";
 import { listStore, loadAll, setListStore, t } from "@stores";
 import StreamItem from "@components/StreamItem";
 import { getCollection, metaUpdater, saveCollection } from "@modules/library";
+import { isTrackMusic } from "@utils";
 
 const SortableList = lazy(() => import("@modules/sortable"));
 
@@ -47,7 +48,9 @@ export default function Results(_: {
                 <StreamItem
                   {...{
                     ...item,
-                    type: "video",
+                    type:
+                      (item as any).type ||
+                      (isTrackMusic(item) ? "song" : "video"),
                     context: {
                       id: listStore.name || listStore.id,
                       src: listStore.type as Context,
@@ -71,7 +74,9 @@ export default function Results(_: {
               <StreamItem
                 {...{
                   ...item,
-                  type: "video",
+                  type:
+                    (item as any).type ||
+                    (isTrackMusic(item) ? "song" : "video"),
                   context: {
                     id: listStore.name || listStore.id,
                     src: listStore.type as Context,

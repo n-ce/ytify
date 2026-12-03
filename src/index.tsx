@@ -40,9 +40,9 @@ const ActionsMenu = lazy(() => import("@components/ActionsMenu"));
 const SnackBar = lazy(() => import("@components/SnackBar"));
 
 export default function App() {
-  const [isPortrait, setIsPortrait] = createSignal(
+  const [isCompact, setIsCompact] = createSignal(
     typeof window !== "undefined"
-      ? window.matchMedia("(orientation: portrait)").matches
+      ? window.matchMedia("(max-width: 768px)").matches
       : false,
   );
 
@@ -55,11 +55,10 @@ export default function App() {
       (window as any).launchQueue.setConsumer(() => {});
     }
 
-    const mql = window.matchMedia("(orientation: portrait)");
-    const updateOrientation = (e: MediaQueryListEvent) =>
-      setIsPortrait(e.matches);
-    mql.addEventListener("change", updateOrientation);
-    onCleanup(() => mql.removeEventListener("change", updateOrientation));
+    const mql = window.matchMedia("(max-width: 768px)");
+    const updateCompact = (e: MediaQueryListEvent) => setIsCompact(e.matches);
+    mql.addEventListener("change", updateCompact);
+    onCleanup(() => mql.removeEventListener("change", updateCompact));
 
     let scrollTimeout: number;
     const checkScrollCompletion = () => {
@@ -206,7 +205,7 @@ export default function App() {
       <main
         ref={mainRef}
         classList={{
-          "player-closed": isPortrait() && !navStore.player.state,
+          "player-closed": isCompact() && !navStore.player.state,
         }}
       >
         <div class="left-panel" ref={leftPanelRef}>
@@ -233,7 +232,7 @@ export default function App() {
             </Switch>
           </div>
 
-          <Show when={isPortrait()}>
+          <Show when={isCompact()}>
             <Show
               when={
                 !navStore.player.state &&

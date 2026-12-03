@@ -8,7 +8,7 @@ import {
   isTopicAuthor,
   normalizeAuthorKey,
   pickImage,
-  withTopicSuffix,
+  stripTopic,
 } from "@utils";
 import {
   config,
@@ -40,7 +40,7 @@ const storeInit: {
   useSaavn: boolean;
   api: string;
   updater?: () => void;
-  actionsMenu?: TrackItem & { albumId?: string };
+  actionsMenu?: TrackItem;
   snackbar?: string;
   syncState?: SyncState;
   locale: string;
@@ -126,7 +126,7 @@ function getCleanHref(targetFeature: MainFeature): string {
 
 export function openSubView(feature: MainFeature) {
   if (feature === "search") {
-    if (typeof history !== "undefined") {
+    if (typeof history !== "undefined" && history.replaceState) {
       history.replaceState(
         { ...(history.state || {}), panel: null },
         "",
@@ -137,7 +137,7 @@ export function openSubView(feature: MainFeature) {
     return;
   }
   if (navStore.active !== feature) {
-    if (typeof history !== "undefined") {
+    if (typeof history !== "undefined" && history.pushState) {
       const href = getCleanHref(feature);
       history.pushState({ panel: feature }, "", href);
     }
@@ -146,10 +146,10 @@ export function openSubView(feature: MainFeature) {
 }
 
 export function closeSubView() {
-  if (typeof history !== "undefined" && history.state?.panel) {
+  if (typeof history !== "undefined" && history.back && history.state?.panel) {
     history.back();
   } else {
-    if (typeof history !== "undefined") {
+    if (typeof history !== "undefined" && history.replaceState) {
       history.replaceState(
         { ...(history.state || {}), panel: null },
         "",
@@ -219,7 +219,11 @@ export function updateParam(param: Params, value?: string) {
     str = str ? `${str}&library` : "library";
   }
 
-  if (typeof history !== "undefined" && typeof location !== "undefined") {
+  if (
+    typeof history !== "undefined" &&
+    history.replaceState &&
+    typeof location !== "undefined"
+  ) {
     history.replaceState(
       history.state || {},
       "",
@@ -232,7 +236,7 @@ const blankImage =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 type PlayerStore = {
-  stream: TrackItem & { albumId?: string };
+  stream: TrackItem;
   audio: HTMLAudioElement;
   context: {
     src: Context;
@@ -877,14 +881,27 @@ export async function getList(
         type: "channels",
         url: id,
         img: artist.img,
-        list: (artist.items || []).map(
-          (v) =>
-            ({
-              ...v,
-              author: withTopicSuffix(v.author),
-              context: { src: "channels" as const, id: contextId },
-            }) as YTItem,
-        ),
+        list: (artist.items || []).map((v) => {
+          const isSong = Boolean(
+            v.artists?.length || v.type === "song" || isTopicAuthor(v.author),
+          );
+          const cleanArtists = v.artists?.length
+            ? v.artists
+            : isSong
+              ? [
+                  {
+                    name: stripTopic(v.author || artist.name),
+                    id: v.authorId || id || undefined,
+                  },
+                ]
+              : undefined;
+          return {
+            ...v,
+            type: "song" as const,
+            ...(cleanArtists ? { artists: cleanArtists } : {}),
+            context: { src: "channels" as const, id: contextId },
+          } as YTItem;
+        }),
         artistAlbums: artist.albums || [],
         artistEps: artist.eps || [],
       });
@@ -922,17 +939,32 @@ export async function getList(
             : false,
         artistAlbums: [],
         artistEps: [],
-        list: (listData.items || []).map(
-          (v) =>
-            ({
-              ...v,
-              author:
-                data.type === "album" && !isTopicAuthor(v.author)
-                  ? withTopicSuffix(v.author)
-                  : v.author,
-              context: { src: listType as Context, id: listData.name },
-            }) as YTItem,
-        ),
+        list: (listData.items || []).map((v) => {
+          const isSong =
+            data.type === "album" ||
+            v.type === "song" ||
+            Boolean(v.artists?.length) ||
+            isTopicAuthor(v.author);
+          const cleanArtists = v.artists?.length
+            ? v.artists
+            : isSong
+              ? [
+                  {
+                    name: stripTopic(
+                      v.author ||
+                        ("author" in listData ? (listData as any).author : ""),
+                    ),
+                    id: v.authorId || undefined,
+                  },
+                ]
+              : undefined;
+          return {
+            ...v,
+            ...(isSong ? { type: "song" as const } : {}),
+            ...(cleanArtists ? { artists: cleanArtists } : {}),
+            context: { src: listType as Context, id: listData.name },
+          } as YTItem;
+        }),
       });
     }
   } catch (e) {

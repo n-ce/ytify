@@ -5,6 +5,7 @@ import {
   formatDuration,
   formatThumbnailId,
   getVideoId,
+  extractMusicArtists,
 } from "./utils.js";
 
 export default async function (id: string) {
@@ -116,32 +117,26 @@ export default async function (id: string) {
     }
   }
 
+  const img = formatThumbnailId(getThumbnail([...thumbnails]));
+
   const mapAlbumTrack = (item: any) => {
     if (!item?.is?.(YTNodes.MusicResponsiveListItem)) return null;
     const musicItem = item.as(YTNodes.MusicResponsiveListItem);
     const videoId = getVideoId(musicItem);
     if (!videoId) return null;
 
-    const itemAuthor =
-      musicItem.author?.name ||
-      (musicItem as any).authors?.[0]?.name ||
-      musicItem.artists?.[0]?.name ||
-      author ||
-      "";
-    const itemAuthorId =
-      musicItem.author?.channel_id ||
-      (musicItem as any).authors?.[0]?.channel_id ||
-      musicItem.artists?.[0]?.channel_id ||
-      authorId ||
-      "";
+    const trackArtists = extractMusicArtists(musicItem, author, authorId);
 
     return {
       id: videoId,
       title: musicItem.title || "",
-      author: itemAuthor,
-      authorId: itemAuthorId,
+      ...(trackArtists.length
+        ? { artists: trackArtists }
+        : { author, authorId }),
       duration: formatDuration(musicItem.duration?.text),
       albumId: id,
+      albumTitle: name,
+      ...(img ? { img } : {}),
       type: "song" as const,
       subtext: name,
     };
@@ -174,7 +169,7 @@ export default async function (id: string) {
     name,
     author,
     year,
-    img: formatThumbnailId(getThumbnail(thumbnails)),
+    img,
     items: finalItems,
     type: "album" as const,
   };

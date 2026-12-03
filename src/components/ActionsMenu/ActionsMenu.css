@@ -60,12 +60,12 @@
     animation: var(--animation-slide-in-up);
   }
 
-  @media (orientation: portrait) {
+  @media (max-width: 768px) {
     margin-bottom: var(--size-4);
     max-width: min(calc(100dvw - var(--gap) * 2), 24rem);
   }
 
-  @media (orientation: landscape) {
+  @media (min-width: 769px) {
     margin-right: var(--size-fluid-2);
     width: 100%;
     max-width: min(24rem, calc(100dvw - var(--size-fluid-4)));

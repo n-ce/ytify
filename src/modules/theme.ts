@@ -67,12 +67,22 @@ function colorInjector(colorArray: number[]) {
 
 export function themer() {
   const initColor = "220, 220, 220";
-  const { stream } = playerStore;
+  const { stream, isMusic } = playerStore;
   const { loadImage } = config;
   if (loadImage && stream?.id)
     import("./extractColorFromImage")
       .then((mod) => mod.default)
-      .then((e) => e(generateImageUrl(stream.id, "mq"), true))
+      .then((e) =>
+        e(
+          generateImageUrl(
+            stream.img || stream.id,
+            "mq",
+            Boolean(isMusic),
+            true,
+          ),
+          true,
+        ),
+      )
       .then(colorInjector);
   else colorInjector(initColor.split(",").map((s) => parseInt(s)));
 }

@@ -95,10 +95,14 @@ The Library view is controlled by a URL boolean flag:
 
 ### REQ-LC-009: Library Shelves & Modularity
 
-The Library view is a single-select tabbed hub. The local search bar is followed
-by a radio chip row (`ChoiceChips`) and exactly one shelf is rendered at a time:
+The Library view is a single-select tabbed hub. A radio chip row (`ChoiceChips`)
+is followed by exactly one shelf, and exactly one shelf is rendered at a time:
 
 - **Tabs**:
+  - `tracks`: The full local track list, sorted by `modified` descending by
+    default. The local search bar sits directly below the chip row and filters
+    this shelf; clearing it restores the full list. The chip is always shown so
+    the shelf can render its empty state.
   - `quickAccess`: Built-in collections (`history`, `favorites`, `liked`,
     `listenLater`) plus `cached` and `discovery` when enabled.
   - `myCollections`: User-created collections only. The chip is hidden when no
@@ -114,11 +118,12 @@ by a radio chip row (`ChoiceChips`) and exactly one shelf is rendered at a time:
   persisted tab becomes unavailable, the hub falls back to `quickAccess`.
 - **Ordering**: A sort toggle sits immediately left of the chips and persists
   `config.librarySort`:
-  - `modified` (default): collections by `library_meta` timestamp descending;
-    playlists/albums newest-saved first.
+  - `modified` (default): tracks by `modified` timestamp descending;
+    collections by `library_meta` timestamp descending; playlists/albums
+    newest-saved first.
   - `name`: ascending alphabetical.
-- **Search override**: While the local search has text, the tab chips and shelf
-  content are hidden and only matching tracks are shown.
+- **Local search**: Scoped to the `tracks` shelf. The chips row stays visible
+  while filtering, so switching shelves always remains possible.
 - **Retired Shelves**: The legacy `Gallery.tsx` view and `gallery` config toggle have been completely removed.
 
 ### REQ-LC-010: Featured Shelf Consolidation & Favorites Coupling

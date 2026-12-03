@@ -2,7 +2,7 @@
 
 Living inventory of the runtimes, frameworks, platform APIs, services, and formats used by ytify. Update this file when a dependency, hosting component, or integration is added or removed.
 
-Last reviewed: 2026-10-29
+Last reviewed: 2026-12-02
 
 ## Runtime and Language
 
@@ -126,8 +126,7 @@ Netlify edge routes:
 | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | YouTube InnerTube via `youtubei.js` 18                                                       | Search, albums, artists, channels, playlists, recommendations, metadata, and suggestions |
 | YouTube Music search suggestions (`WEB_REMIX`)                                               | Music-specific autocomplete at the Netlify edge                                          |
-| YouTube image CDNs (`i.ytimg.com`, `yt3.googleusercontent.com`, `lh3.googleusercontent.com`) | Artwork and thumbnails                                                                   |
-| wsrv.nl                                                                                      | Image resizing/proxying and WebP conversion                                              |
+| YouTube image CDNs (`i.ytimg.com`, `yt3.googleusercontent.com`, `lh3.googleusercontent.com`) | Direct AVIF (`-ra`), WebP, and JPEG artwork and thumbnails                               |
 | Invidious public instances                                                                   | Stream-data and radio/mix fallback                                                       |
 | Piped API                                                                                    | Songshift import metadata lookup                                                         |
 | RapidAPI `yt-api.p.rapidapi.com`                                                             | Last-resort stream resolution through Netlify Edge                                       |
@@ -143,7 +142,7 @@ Netlify edge routes:
 - LRC — synced lyrics.
 - Opus — preferred cached audio.
 - AAC/MP4 — JioSaavn fallback audio.
-- WebP — thumbnails and artwork.
+- AVIF / WebP — direct CDN artwork (`-ra`) and video thumbnails.
 - WOFF2 — subsetted icon font.
 
 ## Tooling and Quality

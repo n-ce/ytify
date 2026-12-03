@@ -83,7 +83,12 @@ export default function () {
         ref={video}
         controls
         crossorigin="anonymous"
-        poster={generateImageUrl(playerStore.stream.id, "mq")}
+        poster={generateImageUrl(
+          playerStore.stream.img || playerStore.stream.id,
+          "mq",
+          Boolean(playerStore.isMusic),
+          true,
+        )}
         onplay={() => {
           video.currentTime = playerStore.audio.currentTime;
           playerStore.audio.play();

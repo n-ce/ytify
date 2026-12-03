@@ -9,16 +9,56 @@ const instances = shuffle([
   "https://yt.chocolatemoo53.com",
 ]);
 
+const STREAM_AUTH_SALT = "ytify-client-salt-2026";
+
+async function getClientSignature(
+  id: string,
+): Promise<{ sig: string; t: string }> {
+  try {
+    const t = Math.floor(Date.now() / 30000).toString();
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(STREAM_AUTH_SALT),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sigBuffer = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      enc.encode(`${id}:${t}`),
+    );
+    const sig = Array.from(new Uint8Array(sigBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    return { sig, t };
+  } catch {
+    return { sig: "", t: "" };
+  }
+}
+
 export default async function (
   id: string,
   signal?: AbortSignal,
 ): Promise<Invidious | Record<"error" | "message", string>> {
   const fetchData = async (proxy: string): Promise<Invidious> => {
+    const headers: Record<string, string> = { Accept: "application/json" };
+
+    // When invoking the local edge function fallback, include proof of authentic ytify client
+    if (!proxy) {
+      const { sig, t } = await getClientSignature(id);
+      if (sig) {
+        headers["x-ytify-sig"] = sig;
+        headers["x-ytify-time"] = t;
+      }
+    }
+
     const url = proxy
       ? `${proxy}/api/v1/videos/${id}`
       : `/${id[0]}/${id.slice(1)}`;
     const res = await fetch(url, {
-      headers: { Accept: "application/json" },
+      headers,
       signal,
     });
     if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);

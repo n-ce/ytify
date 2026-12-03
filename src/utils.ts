@@ -94,30 +94,32 @@ export function pickImage(
   );
 }
 
-export function generateImageUrl(id: string, res: string, music?: boolean) {
+const IMAGE_SIZE_MAP: Record<string, string> = {
+  mq: "180",
+  hq: "360",
+  maxres: "720",
+  "720": "720",
+};
+
+export function generateImageUrl(
+  id: string,
+  res: string,
+  music?: boolean,
+  cors?: boolean,
+) {
   if (!id || id.includes("maxresdefault")) return "";
-  const proxy = "https://wsrv.nl?url=https://";
-  let suffix = "";
-  let prefix = "";
   const cleanId =
     id.startsWith("/") && /^\/[a-zA-Z0-9_-]{11}$/.test(id) ? id.slice(1) : id;
   if (cleanId.startsWith("/")) {
-    if (music) {
-      prefix = `yt3.googleusercontent.com${cleanId}=s720`;
-      const s = res === "mq" ? "180" : res || "360";
-      suffix = `&output=webp&w=${s}&h=${s}&fit=cover`;
-    } else {
-      prefix = `yt3.googleusercontent.com${cleanId}=s720-c-k-c0x00ffffff-no-rj`;
-      suffix = `&output=webp&w=${res === "mq" ? "180" : res || "360"}`;
-    }
-  } else {
-    prefix = `i.ytimg.com/vi_webp/${cleanId}/${res}default.webp`;
-    if (music) {
-      const s = res === "mq" ? "180" : "720";
-      suffix = `&w=${s}&h=${s}&fit=cover`;
-    }
+    const s = IMAGE_SIZE_MAP[res] || res || "360";
+    return music
+      ? `https://yt3.googleusercontent.com${cleanId}=w${s}-h${s}-ra`
+      : `https://yt3.googleusercontent.com${cleanId}=s${s}-c-k-c0x00ffffff-no-ra`;
   }
-  return proxy + prefix + suffix;
+  const r = res === "720" ? "maxres" : res || "mq";
+  return cors
+    ? `https://i.ytimg.com/vi/${cleanId}/${r}default.jpg`
+    : `https://i.ytimg.com/vi_webp/${cleanId}/${r}default.webp`;
 }
 
 export type SortBy = "modified" | "name" | "artist" | "duration";
@@ -157,7 +159,7 @@ export function sortCollection(
         result = a.title.localeCompare(b.title);
         break;
       case "artist":
-        result = (a.author || "").localeCompare(b.author || "");
+        result = getTrackAuthor(a).localeCompare(getTrackAuthor(b));
         break;
       case "duration":
         result = parseDuration(a.duration) - parseDuration(b.duration);
@@ -248,6 +250,65 @@ export function normalizeText(value?: string): string {
     .toLowerCase();
 }
 
+/** Returns the display string for a track's author(s) across music (artists) and videos (author). */
+export function getTrackAuthor(track?: Partial<TrackItem>): string {
+  if (!track) return "";
+  if (track.artists?.length) {
+    return track.artists
+      .map((a) => a.name)
+      .filter(Boolean)
+      .join(", ");
+  }
+  return stripTopic(track.author) || track.author || "";
+}
+
+/** True when a track has only a single artist entry whose name joins multiple artists with a comma. */
+export function hasCollapsedArtists(track?: Partial<TrackItem>): boolean {
+  return Boolean(
+    track?.artists?.length === 1 && track.artists[0].name.includes(","),
+  );
+}
+
+/** Rejects resolved songdata payloads whose matched ID or uncorroborated title disagrees with the track. */
+export function isValidSongDataMatch(
+  track: { id?: string; title?: string },
+  resolved: { matchedSongId?: string; title?: string },
+): boolean {
+  if (
+    resolved.matchedSongId &&
+    track.id &&
+    resolved.matchedSongId !== track.id
+  ) {
+    return false;
+  }
+  if (
+    !resolved.matchedSongId &&
+    resolved.title &&
+    track.title &&
+    track.title !== track.id &&
+    track.title.trim().toLowerCase() !== "unknown"
+  ) {
+    const a = normalizeText(track.title)
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    const b = normalizeText(resolved.title)
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    if (a && b && !a.includes(b) && !b.includes(a)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Determines if a track is a music song either via artists[] or legacy "- Topic" author. */
+export function isTrackMusic(track?: Partial<TrackItem>): boolean {
+  if (!track) return false;
+  return Boolean(
+    (track.artists && track.artists.length > 0) || isTopicAuthor(track.author),
+  );
+}
+
 /** True for both "Artist - Topic" and the compact "Artist- Topic" variant. */
 export function isTopicAuthor(author?: string): boolean {
   return /-\s*Topic$/i.test(author || "");
@@ -292,16 +353,26 @@ export function rankFavoriteArtists(
   > = {};
 
   (items || []).forEach((track, index) => {
-    if (!track?.authorId || !isTopicAuthor(track.author)) return;
+    if (!track) return;
+    if (!isTrackMusic(track)) return;
 
-    const prev = byAuthor[track.authorId];
-    byAuthor[track.authorId] = {
-      count: (prev?.count || 0) + 1,
-      score: (prev?.score || 0) + 1 / (1 + index / RANK_DECAY),
-      best: prev ? Math.min(prev.best, index) : index,
-      name: stripTopic(track.author) || prev?.name || "",
-      img: (track as any).img || prev?.img || "",
-    };
+    const credits: ArtistCredit[] = track.artists?.length
+      ? track.artists
+      : track.authorId
+        ? [{ name: stripTopic(track.author), id: track.authorId }]
+        : [];
+
+    credits.forEach((credit) => {
+      if (!credit.id) return;
+      const prev = byAuthor[credit.id];
+      byAuthor[credit.id] = {
+        count: (prev?.count || 0) + 1,
+        score: (prev?.score || 0) + 1 / (1 + index / RANK_DECAY),
+        best: prev ? Math.min(prev.best, index) : index,
+        name: credit.name || prev?.name || "",
+        img: track.img || prev?.img || "",
+      };
+    });
   });
 
   return Object.entries(byAuthor)

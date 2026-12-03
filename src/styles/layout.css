@@ -298,7 +298,7 @@ main {
   width: 100vw;
 }
 
-@media (orientation: landscape) {
+@media (min-width: 769px) {
   main {
     flex-direction: row;
     overflow: hidden;
@@ -316,7 +316,7 @@ main {
     display: flex;
   }
 
-  /* Only in landscape, align queue duration text to right */
+  /* Wide screens: align queue duration text to right */
   .queueSection .header-nav-extra,
   .header-nav-extra:has(.queue-duration-badge) {
     margin-left: auto;
@@ -339,6 +339,7 @@ main {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    container-type: inline-size;
   }
 
   /* Album page owns the full width; the player panel is hidden. */
@@ -375,28 +376,31 @@ main {
 
   /* Album layout itself lives in List.css, next to the markup it targets. */
 
-  .right-panel-content .searchlist,
-  .right-panel-content .listContainer {
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    gap: var(--gap) !important;
+  /* Two-column item layout only when the panel container has sufficient width (>= 700px) */
+  @container (min-width: 700px) {
+    .right-panel-content .searchlist,
+    .right-panel-content .listContainer {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: var(--gap);
 
-    .streamItem {
-      display: inline-flex;
-      width: 100%;
-      grid-column: span 4;
-      margin: 0;
-    }
+      .streamItem {
+        display: inline-flex;
+        width: 100%;
+        grid-column: span 4;
+        margin: 0;
+      }
 
-    .listItem {
-      width: 100%;
-      grid-column: span 2;
-      margin: 0;
+      .listItem {
+        width: 100%;
+        grid-column: span 2;
+        margin: 0;
+      }
     }
   }
 }
 
-@media (orientation: portrait) {
+@media (max-width: 768px) {
   main {
     flex-direction: row;
     overflow-x: auto;
@@ -416,7 +420,7 @@ main {
     display: flex;
   }
 
-  /* Hide list nav button in portrait mode */
+  /* Hide list nav button in compact/mobile mode */
   .app-navbar .nav-list-btn {
     display: none !important;
   }
@@ -436,7 +440,7 @@ main {
     bottom: calc(var(--size-2) + env(safe-area-inset-bottom, 0px)) !important;
   }
 
-  /* Centred pill-like navigation bar in portrait mode (floating over content) */
+  /* Centred pill-like navigation bar in compact/mobile mode (floating over content) */
   nav.app-navbar {
     position: absolute;
     left: 50%;
@@ -460,7 +464,7 @@ main {
     position: relative;
   }
 
-  /* Position miniplayer above floating navbar in portrait */
+  /* Position miniplayer above floating navbar in compact/mobile */
   .right-panel .miniplayer {
     position: absolute;
     left: var(--gap);
@@ -534,7 +538,7 @@ dialog {
   border-radius: 0;
   box-shadow: none;
 
-  @media (orientation: landscape) {
+  @media (min-width: 769px) {
     width: calc(100dvw / 1.5);
     margin-left: calc(100dvw / 3);
   }

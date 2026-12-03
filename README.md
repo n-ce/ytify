@@ -13,6 +13,7 @@ _**Experience audio streaming on intention, not attention seeking algorithms or 
 The journey began with a frustration. As a regular user of NewPipe in 2021, I relied on it for background audio, but noticed its failure to stream under poor network conditions. This led to a simple support issue which, when left unresolved, became the seed for a solution. Taking the problem into my own hands, I started the ytify project in January 2022 to build an application that prioritized robust performance and efficient use of resources from the ground up.
 
 ## Features ✨
+
 - Slow Internet Speed Playback
 - Queue Management with Author Grouping
 - Collection Sharing through shareable links
@@ -28,7 +29,6 @@ The journey began with a frustration. As a regular user of NewPipe in 2021, I re
 <img width="3000" height="3600" alt="1000067919" src="https://github.com/user-attachments/assets/14ec1a13-3e04-4ca4-a005-eb33f53cdb67" />
 
 <img width="2526" height="1600" alt="image" src="https://github.com/user-attachments/assets/6cfee9bb-879c-4d96-8135-c65e8cfe9ffb" />
-
 
 ## YouTube Terms & Copyright ℹ️
 

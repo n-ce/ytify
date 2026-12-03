@@ -10,8 +10,8 @@ import { config } from "@config";
 import {
   convertSStoHHMMSS,
   generateImageUrl,
-  isTopicAuthor,
-  stripTopic,
+  isTrackMusic,
+  getTrackAuthor,
 } from "@utils";
 import { getTracksMap, saveTracksMap } from "@modules/library";
 import {
@@ -23,7 +23,7 @@ import { fetchSponsorSegments } from "@modules/sponsorBlock";
 
 export function proxyHandler(url: string, prefetch?: boolean) {
   const isVideo = Boolean(document.querySelector("video"));
-  const useProxy = isTopicAuthor(playerStore.stream.author) && !isVideo;
+  const useProxy = isTrackMusic(playerStore.stream) && !isVideo;
 
   if (!prefetch) setPlayerStore("status", t("player_audiostreams_insert"));
 
@@ -91,11 +91,8 @@ function handleXtags(audioStreams: AudioStream[]) {
 export async function applyMetadata(data: TrackItem) {
   setPlayerStore("stream", data);
 
-  let music = false;
-  let authorText = stripTopic(playerStore.stream.author);
-  if (isTopicAuthor(data.author)) {
-    music = true;
-  }
+  const music = isTrackMusic(data);
+  const authorText = getTrackAuthor(data);
 
   setPlayerStore("isMusic", music);
 
@@ -106,8 +103,8 @@ export async function applyMetadata(data: TrackItem) {
   }
 
   if (config.sponsorblock && data.id) {
-    // fetchSponsorSegments clears previous segments and skips "- Topic" items.
-    fetchSponsorSegments(data.id, data.author);
+    // fetchSponsorSegments clears previous segments and skips music items.
+    fetchSponsorSegments(data.id, data);
   }
 
   const metadataObj: MediaMetadataInit = {
@@ -116,9 +113,9 @@ export async function applyMetadata(data: TrackItem) {
     album: playerStore.context.src,
   };
 
-  let img = generateImageUrl(data.id, "maxres", music);
+  let img = generateImageUrl(data.img || data.id, "maxres", music);
   try {
-    const cachedThumb = await getCachedThumbnailUrl(data.id, music);
+    const cachedThumb = await getCachedThumbnailUrl(data.id, music, data.img);
     if (cachedThumb) img = cachedThumb;
   } catch {}
 
@@ -145,15 +142,27 @@ export async function applyMetadata(data: TrackItem) {
 
   // Dynamic fix for tracks with corrupted "Release - Topic" author
   const rawAuthor = data.author?.trim().toLowerCase();
-  if (rawAuthor === "release - topic" || rawAuthor === "release") {
+  if (
+    !data.artists?.length &&
+    (rawAuthor === "release - topic" || rawAuthor === "release")
+  ) {
     import("@modules/metadataFixer").then(async (m) => {
       const fixed = await m.fixSingleTrack(data);
-      if (fixed.author !== data.author && playerStore.stream.id === data.id) {
+      if (
+        (fixed.artists?.length || fixed.author !== data.author) &&
+        playerStore.stream.id === data.id
+      ) {
         applyMetadata(fixed);
         const tracks = getTracksMap();
         if (tracks[data.id]) {
-          tracks[data.id].author = fixed.author;
-          tracks[data.id].authorId = fixed.authorId;
+          if (fixed.artists?.length) {
+            tracks[data.id].artists = fixed.artists;
+            delete tracks[data.id].author;
+            delete tracks[data.id].authorId;
+          } else {
+            tracks[data.id].author = fixed.author;
+            tracks[data.id].authorId = fixed.authorId;
+          }
           tracks[data.id].modified = Date.now();
           saveTracksMap(tracks);
           setStore("libraryUpdated", (c) => (c || 0) + 1);
@@ -201,15 +210,9 @@ export async function player(id?: string) {
         const tracks = getTracksMap();
         const track = tracks[id] || playerStore.stream;
         if (track?.title) {
-          await applyMetadata({
-            id,
-            title: track.title,
-            author: track.author,
-            duration: track.duration,
-            authorId: track.authorId,
-          });
+          await applyMetadata(track);
         } else if (config.sponsorblock) {
-          fetchSponsorSegments(id, playerStore.stream.author);
+          fetchSponsorSegments(id, playerStore.stream);
         }
 
         delete playerStore.audio.dataset.retried;
@@ -235,7 +238,7 @@ export async function player(id?: string) {
   }
 
   if (!store.useSaavn) setStore("useSaavn", true);
-  else if (isTopicAuthor(playerStore.stream.author) && !streamCache.get(id))
+  else if (isTrackMusic(playerStore.stream) && !streamCache.get(id))
     return import("../modules/jioSaavn").then((mod) => mod.default());
 
   const getStreamData = await import("@modules/getStreamData").then(
@@ -259,8 +262,24 @@ export async function player(id?: string) {
   }
 
   const invidiousData = data as Invidious;
+  const current = playerStore.stream;
+  const fallbackTrack = getTracksMap()[id];
+  const preserved =
+    current.id === id
+      ? current
+      : fallbackTrack?.id === id
+        ? fallbackTrack
+        : null;
 
   await applyMetadata({
+    ...(preserved
+      ? {
+          artists: preserved.artists,
+          albumId: preserved.albumId,
+          albumTitle: preserved.albumTitle,
+          img: preserved.img,
+        }
+      : {}),
     id,
     title: invidiousData.title,
     author: invidiousData.author,

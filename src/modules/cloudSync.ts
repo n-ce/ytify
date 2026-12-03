@@ -2,6 +2,7 @@ import { config } from "@config";
 import {
   CACHED_COLLECTION,
   getTracksMap,
+  saveTracksMap,
   getMeta,
   metaUpdater,
   rehydrateStores,
@@ -132,7 +133,8 @@ export async function pushFullLibrary(userId: string): Promise<void> {
         snapshot.tracks[id].modified = now;
       }
     }
-    lsSetJSON("library_tracks", snapshot.tracks);
+    saveTracksMap(snapshot.tracks);
+    lsRemove("library_tracks");
   }
   for (const key in snapshot) {
     if (
@@ -385,7 +387,8 @@ function applyDelta(
     });
   }
 
-  lsSetJSON("library_tracks", localTracks);
+  saveTracksMap(localTracks);
+  lsRemove("library_tracks");
 
   const currentMeta = getMeta();
 

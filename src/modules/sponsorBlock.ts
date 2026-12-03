@@ -1,6 +1,6 @@
 import { config } from "@config";
 import { playerStore } from "@stores";
-import { isTopicAuthor } from "@utils";
+import { isTrackMusic, isTopicAuthor } from "@utils";
 
 type SponsorSegment = [number, number];
 
@@ -21,7 +21,7 @@ const DEFAULT_CATEGORIES = JSON.stringify([
 
 export async function fetchSponsorSegments(
   videoId: string,
-  author?: string,
+  trackOrAuthor?: Partial<TrackItem> | string,
 ): Promise<void> {
   if (fetchAbortController) {
     fetchAbortController.abort();
@@ -36,8 +36,13 @@ export async function fetchSponsorSegments(
   segments = [];
   skippingToEnd = null;
 
-  // "- Topic" / music uploads are excluded: SponsorBlock data on them is noise.
-  if (!config.sponsorblock || !videoId || isTopicAuthor(author)) {
+  const isMusic =
+    typeof trackOrAuthor === "object"
+      ? isTrackMusic(trackOrAuthor)
+      : isTopicAuthor(trackOrAuthor);
+
+  // Music uploads are excluded: SponsorBlock data on them is noise.
+  if (!config.sponsorblock || !videoId || isMusic) {
     return;
   }
 

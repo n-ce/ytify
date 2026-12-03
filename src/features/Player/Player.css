@@ -77,16 +77,6 @@
   width: 100%;
   margin: auto 0;
 
-  button {
-    background: none;
-  }
-
-  i,
-  button,
-  label {
-    font-size: var(--font-size-4);
-  }
-
   img {
     margin: 0 auto;
     border-radius: var(--roundness);
@@ -94,7 +84,7 @@
     width: 100%;
   }
 
-  @media (orientation: landscape) {
+  @media (min-width: 769px) {
     height: 100%;
 
     img {
@@ -128,7 +118,7 @@
     font-size: var(--size-3);
   }
 
-  @media (orientation: landscape) {
+  @media (min-width: 769px) {
     text-align: center;
   }
 }
@@ -191,8 +181,8 @@
 
   button {
     opacity: 0.9;
-    font-size: var(--font-size-4) !important;
-    font-weight: var(--font-weight-1) !important;
+    font-size: var(--font-size-4);
+    font-weight: var(--font-weight-1);
   }
 
   #playButton {
@@ -200,13 +190,13 @@
   }
 }
 
-.bottomShelf {
+#playerSection .bottomShelf {
   display: flex;
   justify-content: space-between;
   margin: var(--size-5) 0;
 
   i {
-    font-size: var(--font-size-2) !important;
+    font-size: var(--font-size-2);
     padding: 0 var(--size-2);
     border-radius: var(--roundness);
     opacity: 0.7;
@@ -214,11 +204,9 @@
   }
 
   select {
-    background: none;
     width: calc(var(--size-8) + var(--size-2));
     padding: 0;
     margin: 0;
-    appearance: none;
     opacity: 0.5;
     font-size: var(--font-size-0);
     letter-spacing: var(--font-letterspacing-2);
@@ -249,7 +237,7 @@
   }
 }
 
-.watcher {
+#playerSection .watcher {
   video {
     width: 100%;
     aspect-ratio: 16/9;
@@ -257,19 +245,18 @@
   }
 
   select {
-    font-size: var(--font-size-2) !important;
+    font-size: var(--font-size-2);
     width: 50%;
     text-align: center;
-    appearance: none;
   }
 
   button {
-    font-size: var(--font-size-2) !important;
+    font-size: var(--font-size-2);
     width: 50%;
   }
 
   p {
-    font-size: var(--font-size-1) !important;
+    font-size: var(--font-size-1);
     font-style: italic;
     opacity: 0.5;
   }
