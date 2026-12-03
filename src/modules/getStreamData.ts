@@ -7,6 +7,7 @@ const instances = shuffle([
   "https://invidious.kemonomimi.nl",
   "https://echostreamz.com",
   "https://yt.chocolatemoo53.com",
+  "https://eu.yt.chocolatemoo53.com"
 ]);
 
 const STREAM_AUTH_SALT = "ytify-client-salt-2026";
