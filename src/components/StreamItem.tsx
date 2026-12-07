@@ -15,6 +15,8 @@ import {
   queueStore,
   setQueueStore,
   listStore,
+  getList,
+  setListStore,
   navStore,
   setNavStore,
   playerStore,
@@ -269,7 +271,24 @@ export default function (
           {data.title}
         </p>
         <div class="avu">
-          <p class="author truncate">{stripTopic(data.author)}</p>
+          <p
+            class={`author truncate${data.authorId ? " clickable" : ""}`}
+            onclick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!data.authorId) return;
+              if (data.author)
+                setListStore(
+                  "name",
+                  isTopicAuthor(data.author)
+                    ? "Artist - " + stripTopic(data.author)
+                    : "",
+                );
+              void getList(data.authorId, isMusic ? "artist" : "channel");
+            }}
+          >
+            {stripTopic(data.author)}
+          </p>
           <Show when={!isAlbum}>
             <p class="viewsXuploaded truncate">{data.subtext}</p>
           </Show>
