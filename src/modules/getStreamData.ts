@@ -3,9 +3,7 @@ import { shuffle } from "@utils";
 import { streamCache } from "./audioCache";
 
 const instances = shuffle([
-  "https://invidious.schenkel.eti.br",
-  "https://invidious.kemonomimi.nl",
-  "https://echostreamz.com",
+  "https://invidious.f5.si",
   "https://yt.chocolatemoo53.com",
   "https://eu.yt.chocolatemoo53.com"
 ]);
