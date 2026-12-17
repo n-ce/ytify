@@ -10,7 +10,7 @@ export default function () {
   const { author, id, title } = stream;
 
   fetch(
-    `https://fast-saavn.vercel.app/api?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(stripTopic(author))}&duration=${encodeURIComponent(stream.duration)}`,
+    `https://fast-saavn-nine.vercel.app/api?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(stripTopic(author))}&duration=${encodeURIComponent(stream.duration)}`,
   )
     .then(async (res) => {
       if (!res.ok) {
