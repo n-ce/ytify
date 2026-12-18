@@ -5,7 +5,9 @@ import { streamCache } from "./audioCache";
 const instances = shuffle([
   "https://invidious.f5.si",
   "https://yt.chocolatemoo53.com",
-  "https://eu.yt.chocolatemoo53.com"
+  "https://invi.susurrando.com",
+  "https://eu.yt.chocolatemoo53.com",
+  "https://invidious.darkness.services"
 ]);
 
 export default async function (
