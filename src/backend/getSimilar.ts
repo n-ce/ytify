@@ -1,18 +1,32 @@
 import { getClient, streamMapper } from "./utils.js";
 
-interface LastFmTrack {
-  name: string;
-  artist: {
-    name: string;
-  };
+const LB_LABS = "https://labs.api.listenbrainz.org";
+const ALGORITHM =
+  "session_based_days_9000_session_300_contribution_5_threshold_15_limit_50_skip_30";
+
+interface MbidMappingResult {
+  recording_mbid?: string;
 }
 
-interface LastFmSimilarTracksResponse {
-  similartracks?: {
-    track?: LastFmTrack[];
-  };
-  error?: number;
-  message?: string;
+interface SimilarRecording {
+  recording_mbid: string;
+  recording_name?: string;
+  artist_credit_name?: string;
+  score?: number;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`ListenBrainz request failed: ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
+async function resolveMbid(title: string, artist: string) {
+  const url = `${LB_LABS}/mbid-mapping/json?artist_credit_name=${encodeURIComponent(artist)}&recording_name=${encodeURIComponent(title)}`;
+  const data = await getJson<MbidMappingResult[]>(url);
+  return data?.[0]?.recording_mbid ?? null;
 }
 
 export default async function (params: {
@@ -21,22 +35,25 @@ export default async function (params: {
   limit?: string;
 }) {
   const { title, artist, limit = "5" } = params;
-  const apiKey = "0867bcb6f36c879398969db682a7b69b";
-  const url = `https://ws.audioscrobbler.com/2.0/?method=track.getsimilar&artist=${encodeURIComponent(artist)}&track=${encodeURIComponent(title)}&api_key=${apiKey}&limit=${limit}&format=json`;
+  const max = Math.max(1, parseInt(limit, 10) || 5);
 
-  const response = await fetch(url);
-  const data = (await response.json()) as LastFmSimilarTracksResponse;
+  const mbid = await resolveMbid(title, artist);
+  if (!mbid) return [];
 
-  if (data.error) {
-    throw new Error(data.message);
-  }
+  const url = `${LB_LABS}/similar-recordings/json?recording_mbids=${mbid}&algorithm=${ALGORITHM}`;
+  const similar = await getJson<SimilarRecording[]>(url);
 
-  const lastFmTracks = data.similartracks?.track || [];
+  const tracks = (similar || [])
+    .filter(
+      (t) => t.recording_mbid !== mbid && t.recording_name && t.artist_credit_name,
+    )
+    .slice(0, max);
+
   const yt = await getClient();
 
   const results = await Promise.all(
-    lastFmTracks.map((track) => {
-      const query = `${track.name} ${track.artist.name}`;
+    tracks.map((track) => {
+      const query = `${track.recording_name} ${track.artist_credit_name}`;
       return yt.music
         .search(query, { type: "song" })
         .then((res) => {
