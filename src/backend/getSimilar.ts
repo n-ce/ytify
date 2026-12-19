@@ -2,9 +2,10 @@ import { getClient, streamMapper } from "./utils.js";
 
 const LB_API = "https://api.listenbrainz.org";
 const LB_LABS = "https://labs.api.listenbrainz.org";
+const LB_TOKEN = "3da2aae4-4f0a-4642-9b38-fcd8e6cb56d9";
 const ALGORITHM =
   "session_based_days_9000_session_300_contribution_5_threshold_15_limit_50_skip_30";
-const HEADERS = { "User-Agent": "ytify (https://github.com/n-ce/ytify)" };
+const UA = "ytify (https://github.com/n-ce/ytify)";
 
 interface SimilarRecording {
   recording_mbid: string;
@@ -14,7 +15,7 @@ interface SimilarRecording {
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { headers: HEADERS });
+  const response = await fetch(url, { headers: { "User-Agent": UA } });
   if (!response.ok) {
     throw new Error(`ListenBrainz ${response.status}: ${url}`);
   }
@@ -23,7 +24,9 @@ async function getJson<T>(url: string): Promise<T> {
 
 async function resolveMbid(title: string, artist: string) {
   const url = `${LB_API}/1/metadata/lookup/?artist_name=${encodeURIComponent(artist)}&recording_name=${encodeURIComponent(title)}`;
-  const response = await fetch(url, { headers: HEADERS });
+  const response = await fetch(url, {
+    headers: { "User-Agent": UA, Authorization: `Token ${LB_TOKEN}` },
+  });
 
   if (response.status === 404) {
     console.warn(`No MBID match for "${title}" by "${artist}"`);
