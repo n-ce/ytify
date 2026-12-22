@@ -64,7 +64,7 @@ export default function (_: { close?: () => void; data: TrackItem[] }) {
     <select
       class="ri-play-list-add-fill"
       id="collectionSelector"
-      onchange={handleCollectionChange}
+      onChange={handleCollectionChange}
       aria-label={t("collection_selector_add_to")}
     >
       <option value="" selected disabled>

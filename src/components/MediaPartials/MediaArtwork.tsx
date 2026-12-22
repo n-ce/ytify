@@ -4,26 +4,25 @@ export default function () {
   let imgRef!: HTMLImageElement;
 
   function handler() {
-    setPlayerStore(
-      "mediaArtwork",
-      imgRef.src
+    setPlayerStore((s) => {
+      s.mediaArtwork = imgRef.src
         .replace("maxres", "mq")
         .replace(".webp", ".jpg")
-        .replace("vi_webp", "vi"),
-    );
+        .replace("vi_webp", "vi");
+    });
   }
 
   return (
     <img
       ref={imgRef}
-      classList={{ "is-music": Boolean(playerStore.isMusic) }}
+      class={{ "is-music": Boolean(playerStore.isMusic) }}
       src={playerStore.mediaArtwork}
       crossorigin="anonymous"
       alt={"Media Artwork for " + playerStore.stream.title}
-      onload={() => {
+      onLoad={() => {
         if (imgRef.naturalWidth === 120) handler();
       }}
-      onerror={() => {
+      onError={() => {
         if (imgRef.src.includes("max")) handler();
       }}
     />

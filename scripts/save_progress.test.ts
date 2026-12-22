@@ -45,7 +45,9 @@ describe("player save progress and URL params", () => {
   beforeEach(() => {
     updateParam("s");
     updateParam("t");
-    setPlayerStore("saveProgress", false);
+    setPlayerStore((s) => {
+      s.saveProgress = false;
+    });
   });
 
   test("saveProgress defaults to false when t param is absent", () => {
@@ -55,17 +57,18 @@ describe("player save progress and URL params", () => {
   });
 
   test("enabling save progress adds ?s= and ?t= params", () => {
-    setPlayerStore("stream", {
-      id: "video123",
-      title: "Podcast Ep 1",
-      author: "Creator",
-      authorId: "creator123",
-      duration: "10:00",
+    setPlayerStore((s) => {
+      s.stream = {
+        id: "video123",
+        title: "Podcast Ep 1",
+        author: "Creator",
+        authorId: "creator123",
+        duration: "10:00",
+      };
+      s.currentTime = 42;
+      // Simulate clicking save progress button to turn it ON
+      s.saveProgress = true;
     });
-    setPlayerStore("currentTime", 42);
-
-    // Simulate clicking save progress button to turn it ON
-    setPlayerStore("saveProgress", true);
     if (playerStore.stream.id) updateParam("s", playerStore.stream.id);
     updateParam("t", playerStore.currentTime.toString());
 
@@ -76,14 +79,18 @@ describe("player save progress and URL params", () => {
 
   test("disabling save progress removes both ?s= and ?t= params", () => {
     // Setup enabled state
-    setPlayerStore("saveProgress", true);
+    setPlayerStore((s) => {
+      s.saveProgress = true;
+    });
     updateParam("s", "video123");
     updateParam("t", "42");
     expect(params.has("s")).toBe(true);
     expect(params.has("t")).toBe(true);
 
     // Simulate clicking save progress button to turn it OFF
-    setPlayerStore("saveProgress", false);
+    setPlayerStore((s) => {
+      s.saveProgress = false;
+    });
     updateParam("t");
     updateParam("s");
 
@@ -94,7 +101,9 @@ describe("player save progress and URL params", () => {
 
   test("applyMetadata on music track automatically resets saveProgress and removes ?s= and ?t=", async () => {
     // Enabled for podcast
-    setPlayerStore("saveProgress", true);
+    setPlayerStore((s) => {
+      s.saveProgress = true;
+    });
     updateParam("s", "podcast123");
     updateParam("t", "99");
 

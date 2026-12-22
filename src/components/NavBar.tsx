@@ -7,9 +7,8 @@ export default function NavBar() {
     <nav class="app-navbar">
       <i
         aria-label={t("nav_queue")}
-        class="ri-order-play-fill"
-        classList={{ on: navStore.active === "queue" }}
-        onclick={() => {
+        class={["ri-order-play-fill", { on: navStore.active === "queue" }]}
+        onClick={() => {
           if (navStore.active === "queue") {
             navStore.queue.ref?.scrollIntoView({ behavior: "smooth" });
           } else {
@@ -20,11 +19,11 @@ export default function NavBar() {
 
       <i
         aria-label={t("nav_search")}
-        class={
-          "ri-search-2-" + (navStore.active === "search" ? "fill" : "line")
-        }
-        classList={{ on: navStore.active === "search" }}
-        onclick={() => {
+        class={[
+          "ri-search-2-" + (navStore.active === "search" ? "fill" : "line"),
+          { on: navStore.active === "search" },
+        ]}
+        onClick={() => {
           if (navStore.active === "search") {
             navStore.search.ref?.scrollIntoView({ behavior: "smooth" });
           } else {
@@ -35,12 +34,12 @@ export default function NavBar() {
 
       <i
         aria-label={t("nav_library")}
-        class={
+        class={[
           "ri-archive-stack-" +
-          (navStore.active === "library" ? "fill" : "line")
-        }
-        classList={{ on: navStore.active === "library" }}
-        onclick={() => {
+            (navStore.active === "library" ? "fill" : "line"),
+          { on: navStore.active === "library" },
+        ]}
+        onClick={() => {
           if (navStore.active === "library") {
             navStore.library.ref?.scrollIntoView({ behavior: "smooth" });
           } else {
@@ -51,9 +50,11 @@ export default function NavBar() {
 
       <i
         aria-label={t("nav_list")}
-        class="ri-play-list-2-fill nav-list-btn"
-        classList={{ on: navStore.active === "list" }}
-        onclick={() => {
+        class={[
+          "ri-play-list-2-fill nav-list-btn",
+          { on: navStore.active === "list" },
+        ]}
+        onClick={() => {
           if (navStore.active === "list") {
             navStore.list.ref?.scrollIntoView({ behavior: "smooth" });
           } else if (drawer.lastList) {

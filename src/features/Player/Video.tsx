@@ -16,65 +16,73 @@ export default function () {
     config.watchMode ||
     { worst: "144p", low: "240", medium: "360p", high: "720p" }[config.quality];
 
-  createEffect(async () => {
-    if (!playerStore.stream.id) return;
-    playerStore.audio.pause();
+  createEffect(
+    () => playerStore.stream.id,
+    (id) => {
+      if (!id) return;
+      playerStore.audio.pause();
 
-    const supportsAv1 = await navigator.mediaCapabilities
-      .decodingInfo({
-        type: "file",
-        video: {
-          contentType: 'video/mp4; codecs="av01.0.00M.08"',
-          bitrate: 1e7,
-          framerate: 22,
-          height: 720,
-          width: 1280,
-        },
-      })
-      .then((result) => result.supported);
+      void (async () => {
+        const supportsAv1 = await navigator.mediaCapabilities
+          .decodingInfo({
+            type: "file",
+            video: {
+              contentType: 'video/mp4; codecs="av01.0.00M.08"',
+              bitrate: 1e7,
+              framerate: 22,
+              height: 720,
+              width: 1280,
+            },
+          })
+          .then((result) => result.supported);
 
-    const data = playerStore.data as Invidious;
+        const raw = playerStore.data as Invidious;
 
-    const hasAv1 =
-      data.adaptiveFormats.filter((v) => v.type?.includes("av01")).length === 4
-        ? data.adaptiveFormats.find((v) => v.type?.includes("av01"))?.url
-        : false;
-    const hasVp9 = data.adaptiveFormats.find((v) =>
-      v.type?.includes("vp9"),
-    )?.url;
+        const hasAv1 =
+          raw.adaptiveFormats.filter((v) => v.type?.includes("av01")).length ===
+          4
+            ? raw.adaptiveFormats.find((v) => v.type?.includes("av01"))?.url
+            : false;
+        const hasVp9 = raw.adaptiveFormats.find((v) =>
+          v.type?.includes("vp9"),
+        )?.url;
 
-    video.currentTime = playerStore.audio.currentTime;
-    setData({
-      video: data.adaptiveFormats
-        .filter((f) => {
-          if (!f.type.startsWith("video")) return false;
-          const av1 = hasAv1 && supportsAv1 && f.type?.includes("av01");
-          if (av1) return true;
-          const vp9 = !hasAv1 && f.type?.includes("vp9");
-          if (vp9) return true;
-          const avc = !hasVp9 && f.type?.includes("avc1");
-          if (avc) return true;
-          return false;
-        })
-        .map((f) => [f.resolution || f.quality, f.url]),
-      captions: data.captions.map((c) => ({
-        ...c,
-        url: playerStore.proxy + c.url,
-      })),
-    });
+        video.currentTime = playerStore.audio.currentTime;
+        setData({
+          video: raw.adaptiveFormats
+            .filter((f) => {
+              if (!f.type.startsWith("video")) return false;
+              const av1 = hasAv1 && supportsAv1 && f.type?.includes("av01");
+              if (av1) return true;
+              const vp9 = !hasAv1 && f.type?.includes("vp9");
+              if (vp9) return true;
+              const avc = !hasVp9 && f.type?.includes("avc1");
+              if (avc) return true;
+              return false;
+            })
+            .map((f) => [f.resolution || f.quality, f.url]),
+          captions: raw.captions.map((c) => ({
+            ...c,
+            url: playerStore.proxy + c.url,
+          })),
+        });
 
-    if (video.src) {
-      video.src = "";
-      video.pause();
-    }
-    delete video.dataset.retried;
-    if (savedQ) video.src = proxyHandler(selector.value, true);
-  });
+        if (video.src) {
+          video.src = "";
+          video.pause();
+        }
+        delete video.dataset.retried;
+        if (savedQ) video.src = proxyHandler(selector.value, true);
+      })();
+    },
+  );
 
   function close() {
     video.pause();
-    setPlayerStore("status", "");
-    setPlayerStore("isWatching", false);
+    setPlayerStore((s) => {
+      s.status = "";
+      s.isWatching = false;
+    });
   }
 
   return (
@@ -84,24 +92,24 @@ export default function () {
         controls
         crossorigin="anonymous"
         poster={generateImageUrl(playerStore.stream.id, "mq")}
-        onplay={() => {
+        onPlay={() => {
           video.currentTime = playerStore.audio.currentTime;
           playerStore.audio.play();
         }}
-        onpause={() => {
+        onPause={() => {
           if (playerStore.isWatching) playerStore.audio.pause();
           playerStore.audio.currentTime = video.currentTime;
         }}
-        onended={() => {
+        onEnded={() => {
           if (!queueStore.list.length) {
             close();
             playNext();
           }
         }}
-        onwaiting={() => {
+        onWaiting={() => {
           if (!playerStore.audio.paused) playerStore.audio.pause();
         }}
-        ontimeupdate={() => {
+        onTimeUpdate={() => {
           const diff = playerStore.audio.currentTime - video.currentTime;
           const vpr = video.playbackRate;
           const npr = vpr - diff;
@@ -110,20 +118,20 @@ export default function () {
           if (rpr !== playerStore.audio.playbackRate)
             playerStore.audio.playbackRate = rpr;
         }}
-        onloadstart={() => {
+        onLoadStart={() => {
           video.currentTime = playerStore.audio.currentTime;
           video.play();
         }}
-        onplaying={() => {
+        onPlaying={() => {
           if (playerStore.audio.paused) playerStore.audio.play();
         }}
-        onseeked={() => {
+        onSeeked={() => {
           playerStore.audio.currentTime = video.currentTime;
         }}
-        onratechange={() => {
+        onRateChange={() => {
           playerStore.audio.playbackRate = video.playbackRate;
         }}
-        onerror={async () => {
+        onError={async () => {
           const oldOrigin = new URL(video.src).origin;
           const { default: audioErrorHandler } =
             await import("@modules/audioErrorHandler");
@@ -149,11 +157,11 @@ export default function () {
       </video>
 
       <div>
-        <button onclick={close}>{t("close")}</button>
+        <button onClick={close}>{t("close")}</button>
 
         <select
           ref={selector}
-          onchange={(_) => {
+          onChange={(_) => {
             video.src = proxyHandler(_.target.value, true);
             video.currentTime = playerStore.audio.currentTime;
             if (config.watchMode)

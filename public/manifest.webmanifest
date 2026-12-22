@@ -1,0 +1,75 @@
+{
+  "short_name": "Ytify",
+  "name": "Listen with ytify",
+  "description": "32kb/s to 128kb/s youtube audio streaming website. Copy a youtube video link and listen to it as an audio totally free.",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "logo/x192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "logo/x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "logo/x512.png",
+      "type": "image/png",
+      "sizes": "44x44",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "History",
+      "url": "/?collection=history",
+      "icons": [
+        {
+          "src": "shortcut-icons/memories-fill.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Favorites",
+      "url": "/?collection=favorites",
+      "icons": [
+        {
+          "src": "shortcut-icons/heart-fill.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Listen Later",
+      "url": "/?collection=listenLater",
+      "icons": [
+        {
+          "src": "shortcut-icons/calendar-schedule-fill.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "theme_color": "black",
+  "background_color": "black",
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}

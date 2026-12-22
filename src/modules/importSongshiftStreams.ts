@@ -7,7 +7,9 @@ type songshift = Record<"track" | "album" | "artist" | "service", string>[];
 export default async function (e: File) {
   const songshiftData = JSON.parse(await e.text()) as songshift;
   if (!Array.isArray(songshiftData)) {
-    setStore("snackbar", "Incompatible Database!");
+    setStore((s) => {
+      s.snackbar = "Incompatible Database!";
+    });
     return;
   }
   const piped = "https://api.piped.private.coffee";
@@ -33,7 +35,9 @@ export default async function (e: File) {
       }))
       .catch((e) => {
         console.error(e);
-        setStore("snackbar", "Failed to import " + seed);
+        setStore((s) => {
+          s.snackbar = "Failed to import " + seed;
+        });
         return;
       });
 
@@ -41,7 +45,9 @@ export default async function (e: File) {
     getMetadata(`${s.track} ${s.artist}`, s.service),
   );
 
-  setListStore("isLoading", true);
+  setListStore((s) => {
+    s.isLoading = true;
+  });
 
   await Promise.all(promises)
     .then((d) => {
@@ -68,9 +74,13 @@ export default async function (e: File) {
       for (const src in groupedBySource)
         addToCollection(src, groupedBySource[src]);
 
-      setStore("snackbar", "The Songshift streams have been imported");
+      setStore((s) => {
+        s.snackbar = "The Songshift streams have been imported";
+      });
     })
     .finally(() => {
-      setListStore("isLoading", false);
+      setListStore((s) => {
+        s.isLoading = false;
+      });
     });
 }

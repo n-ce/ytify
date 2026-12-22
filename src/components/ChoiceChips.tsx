@@ -30,8 +30,7 @@ export default function ChoiceChips<T extends string = string>(
       <For each={props.options}>
         {(option) => (
           <label
-            class="choice-chip"
-            classList={{ selected: props.value === option.value }}
+            class={["choice-chip", { selected: props.value === option.value }]}
           >
             <input
               type="radio"

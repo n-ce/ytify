@@ -4,8 +4,8 @@ import {
   removeFromCollection,
 } from "@modules/library";
 import "./ActionsMenu.css";
-import { onMount, Show, createEffect, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { onSettled, Show, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { LikeButton } from "@components/MediaPartials";
 import CollectionSelector from "./CollectionSelector";
 import StreamItem from "@components/StreamItem";
@@ -29,27 +29,27 @@ export default function () {
 
   function closeDialog() {
     dialog.close();
-    setStore("actionsMenu", undefined);
+    setStore((s) => {
+      s.actionsMenu = undefined;
+    });
   }
-  onMount(() => {
+  onSettled(() => {
     dialog.showModal();
   });
 
-  const [isListenLater, setIsListenLater] = createSignal(false);
+  const [isListenLater, setIsListenLater] = createSignal(() => {
+    const id = store.actionsMenu?.id;
+    return id ? getCollection("listenLater").includes(id) : false;
+  });
   const [isViewingAuthor, setIsViewingAuthor] = createSignal(false);
   const [isViewingAlbum, setIsViewingAlbum] = createSignal(false);
-
-  createEffect(() => {
-    const { id } = store.actionsMenu as TrackItem;
-    if (id) setIsListenLater(getCollection("listenLater").includes(id));
-  });
 
   return (
     <dialog
       id="actionsMenu"
       ref={dialog}
-      classList={{ "is-music": Boolean(isMusic) }}
-      onclick={() => !isViewingAuthor() && !isViewingAlbum() && closeDialog()}
+      class={{ "is-music": Boolean(isMusic) }}
+      onClick={() => !isViewingAuthor() && !isViewingAlbum() && closeDialog()}
     >
       <StreamItem
         id={store.actionsMenu?.id || ""}
@@ -61,13 +61,13 @@ export default function () {
         context={store.actionsMenu?.context}
       />
 
-      <ul onclick={(e: Event) => e.stopPropagation()}>
+      <ul onClick={(e: Event) => e.stopPropagation()}>
         <li class="clxnShelf" tabindex="-1">
           <LikeButton />
           <i
             aria-label={t("library_listen_later")}
             class={`ri-calendar-schedule-${isListenLater() ? "fill" : "line"}`}
-            onclick={() => {
+            onClick={() => {
               const { actionsMenu } = store;
               if (actionsMenu) {
                 if (isListenLater())
@@ -88,7 +88,7 @@ export default function () {
 
         <li
           tabindex="0"
-          onclick={() => {
+          onClick={() => {
             const { actionsMenu } = store;
             if (actionsMenu)
               addToQueue(
@@ -110,7 +110,7 @@ export default function () {
 
         <li
           tabindex="1"
-          onclick={() => {
+          onClick={() => {
             const { actionsMenu } = store;
             if (actionsMenu)
               addToQueue([
@@ -128,16 +128,20 @@ export default function () {
 
         <li
           tabindex="3"
-          onclick={async () => {
+          onClick={async () => {
             const id = store.actionsMenu?.id;
             const currentTitle = store.actionsMenu?.title;
             if (!id) return;
 
-            setQueueStore("isLoading", true);
+            setQueueStore((s) => {
+              s.isLoading = true;
+            });
             import("@modules/getRadio")
               .then((mod) => mod.default(id))
               .then((data) => {
-                setQueueStore("list", []);
+                setQueueStore((s) => {
+                  s.list = [];
+                });
                 addToQueue(
                   data.map((item) => ({
                     ...item,
@@ -147,13 +151,14 @@ export default function () {
                 openSubView("queue");
               })
               .catch((e) => {
-                setStore(
-                  "snackbar",
-                  e instanceof Error ? e.message : "Unknown error",
-                );
+                setStore((s) => {
+                  s.snackbar = e instanceof Error ? e.message : "Unknown error";
+                });
               })
               .finally(() => {
-                setQueueStore("isLoading", false);
+                setQueueStore((s) => {
+                  s.isLoading = false;
+                });
                 closeDialog();
               });
           }}
@@ -170,15 +175,16 @@ export default function () {
 
         <li
           tabindex="5"
-          onclick={async () => {
+          onClick={async () => {
             if (isViewingAuthor()) return;
             const { author, authorId } = store.actionsMenu as TrackItem;
 
             if (author)
-              setListStore(
-                "name",
-                isTopicAuthor(author) ? "Artist - " + stripTopic(author) : "",
-              );
+              setListStore((s) => {
+                s.name = isTopicAuthor(author)
+                  ? "Artist - " + stripTopic(author)
+                  : "";
+              });
 
             if (authorId) {
               setIsViewingAuthor(true);
@@ -206,7 +212,7 @@ export default function () {
         <Show when={store.actionsMenu?.albumId}>
           <li
             tabindex="6"
-            onclick={async () => {
+            onClick={async () => {
               if (isViewingAlbum()) return;
               const albumId = store.actionsMenu?.albumId;
               if (albumId) {
@@ -233,16 +239,16 @@ export default function () {
 
         <li
           tabindex="7"
-          onclick={() => {
+          onClick={() => {
             const output = store.actionsMenu || playerStore.data;
             const P = () => {
               let z!: HTMLDialogElement;
-              onMount(() => {
+              onSettled(() => {
                 z.showModal();
               });
               return (
                 <dialog
-                  onclick={() => {
+                  onClick={() => {
                     z.close();
                     z.remove();
                   }}
@@ -264,7 +270,7 @@ export default function () {
 
         <li
           tabindex="8"
-          onclick={() => {
+          onClick={() => {
             const id = store.actionsMenu?.id;
             if (id) {
               const shareUrl = `${location.origin}/${id[0]}/${id.slice(1)}`;
@@ -277,7 +283,9 @@ export default function () {
                   .catch(console.error);
               } else {
                 navigator.clipboard.writeText(shareUrl);
-                setStore("snackbar", "Link copied to clipboard");
+                setStore((s) => {
+                  s.snackbar = "Link copied to clipboard";
+                });
               }
             }
             closeDialog();
@@ -289,7 +297,7 @@ export default function () {
 
         <li
           tabindex="9"
-          onclick={() => {
+          onClick={() => {
             open("https://www.youtube.com/watch?v=" + store.actionsMenu?.id);
           }}
         >

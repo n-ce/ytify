@@ -1,14 +1,17 @@
-import { onMount } from "solid-js";
+import { onSettled } from "solid-js";
 import { setStore, store } from "@stores";
 
 export default function () {
   let snackbar!: HTMLParagraphElement;
 
-  onMount(() => {
-    setTimeout(() => {
+  onSettled(() => {
+    const id = setTimeout(() => {
       if (snackbar.textContent === store.snackbar)
-        setStore("snackbar", undefined);
+        setStore((s) => {
+          s.snackbar = undefined;
+        });
     }, 7000);
+    return () => clearTimeout(id);
   });
 
   return (
@@ -30,8 +33,10 @@ export default function () {
         "animation-timing-function": "var(--ease-elastic-in-out-3)",
         "animation-duration": "1s",
       }}
-      onclick={() => {
-        setStore("snackbar", undefined);
+      onClick={() => {
+        setStore((s) => {
+          s.snackbar = undefined;
+        });
       }}
       textContent={store.snackbar}
     ></p>

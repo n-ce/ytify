@@ -1,6 +1,6 @@
 import { setConfig } from "@config";
 import { store, setStore, t } from "@stores";
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 
 export default function Login() {
   const [email, setEmail] = createSignal("");
@@ -8,7 +8,7 @@ export default function Login() {
   const [loading, setLoading] = createSignal(false);
   let dialogRef!: HTMLDialogElement;
 
-  onMount(() => {
+  onSettled(() => {
     dialogRef.showModal();
   });
 
@@ -29,12 +29,16 @@ export default function Login() {
         return res.text();
       })
       .then((hash) => {
-        setStore("snackbar", t("login_syncing"));
+        setStore((s) => {
+          s.snackbar = t("login_syncing");
+        });
 
         import("@modules/cloudSync").then(({ runSync }) => {
           runSync(hash)
             .then((result) => {
-              setStore("snackbar", result.message);
+              setStore((s) => {
+                s.snackbar = result.message;
+              });
               if (result.success) {
                 setConfig("dbsync", hash);
                 dialogRef.close();
@@ -61,17 +65,19 @@ export default function Login() {
         });
       })
       .catch((error) => {
-        setStore("snackbar", t("login_auth_failed") + error.message);
+        setStore((s) => {
+          s.snackbar = t("login_auth_failed") + error.message;
+        });
         setLoading(false);
       });
   };
 
   return (
     <dialog ref={dialogRef} class="displayer">
-      <form onsubmit={handleSubmit}>
+      <form onSubmit={handleSubmit}>
         <h4>{t("login_title")}</h4>
         <input
-          oninput={(e) => setEmail(e.target.value)}
+          onInput={(e) => setEmail(e.target.value)}
           type="email"
           placeholder={t("login_email_placeholder")}
           required
@@ -79,7 +85,7 @@ export default function Login() {
           disabled={loading()}
         />
         <input
-          oninput={(e) => setPw(e.target.value)}
+          onInput={(e) => setPw(e.target.value)}
           type="password"
           placeholder={t("login_pw_placeholder")}
           required
@@ -93,7 +99,7 @@ export default function Login() {
           </Show>
           <button
             type="button"
-            onclick={() => {
+            onClick={() => {
               dialogRef.close();
               dialogRef.remove();
             }}

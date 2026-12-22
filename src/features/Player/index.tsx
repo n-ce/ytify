@@ -4,7 +4,7 @@ import {
   createSignal,
   lazy,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
 } from "solid-js";
 import "./Player.css";
@@ -44,8 +44,10 @@ export default function () {
     cssVar("--player-bp", `-${shift}px 0`);
   }
 
-  onMount(() => {
-    setNavStore("player", "ref", playerSection);
+  onSettled(() => {
+    setNavStore((s) => {
+      s.player.ref = playerSection;
+    });
     const updateStatic = () => {
       const current = background();
       if (current !== "none" && !current.endsWith("-motion")) {
@@ -55,16 +57,22 @@ export default function () {
     updateStatic();
     const ro = new ResizeObserver(updateStatic);
     ro.observe(playerSection);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
-  createEffect(() => {
-    if (playerStore.saveProgress && playerStore.stream.id) {
-      updateParam("s", playerStore.stream.id);
-    } else if (!playerStore.saveProgress && params.has("s")) {
-      updateParam("s");
-    }
-  });
+  createEffect(
+    () => ({
+      saveProgress: playerStore.saveProgress,
+      id: playerStore.stream.id,
+    }),
+    ({ saveProgress, id }) => {
+      if (saveProgress && id) {
+        updateParam("s", id);
+      } else if (!saveProgress && params.has("s")) {
+        updateParam("s");
+      }
+    },
+  );
 
   onCleanup(() => {
     if (!playerStore.saveProgress) {
@@ -78,17 +86,19 @@ export default function () {
   );
   const showBg = () => background() !== "none";
 
-  createEffect(() => {
-    const current = background();
-    // Leaves --player-bg untouched while idle so nothing is painted per track.
-    if (current === "none") return;
-    cssVar("--player-bg", `url(${playerStore.mediaArtwork})`);
-    if (!current.endsWith("-motion")) {
-      updateStaticBackgroundPosition();
-    } else {
-      cssVar("--player-bp", "0 0");
-    }
-  });
+  createEffect(
+    () => ({ current: background(), artwork: playerStore.mediaArtwork }),
+    ({ current, artwork }) => {
+      // Leaves --player-bg untouched while idle so nothing is painted per track.
+      if (current === "none") return;
+      cssVar("--player-bg", `url(${artwork})`);
+      if (!current.endsWith("-motion")) {
+        updateStaticBackgroundPosition();
+      } else {
+        cssVar("--player-bp", "0 0");
+      }
+    },
+  );
 
   function getContext() {
     const { id } = playerStore.context;
@@ -122,7 +132,11 @@ export default function () {
           aria-label={t("player_more")}
           class="ri-more-2-fill"
           id="moreBtn"
-          onclick={() => setStore("actionsMenu", playerStore.stream)}
+          onClick={() =>
+            setStore((s) => {
+              s.actionsMenu = playerStore.stream;
+            })
+          }
         ></i>
       </header>
 

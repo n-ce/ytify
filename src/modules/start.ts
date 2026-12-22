@@ -39,11 +39,15 @@ export default async function () {
   }
 
   if (!params.size) {
-    setNavStore("active", "search");
+    setNavStore((s) => {
+      s.active = "search";
+    });
   }
 
   if (params.has("library")) {
-    setNavStore("active", "library");
+    setNavStore((s) => {
+      s.active = "library";
+    });
   }
 
   const { shareAction } = config;
@@ -66,8 +70,12 @@ export default async function () {
   if (q) {
     const f = params.get("f") || "all";
     setConfig("searchFilter", f);
-    setSearchStore("query", q);
-    setNavStore("active", "search");
+    setSearchStore((s) => {
+      s.query = q;
+    });
+    setNavStore((s) => {
+      s.active = "search";
+    });
   }
 
   const isPWA = idFromURL(params.get("url") || params.get("text"));
@@ -75,15 +83,22 @@ export default async function () {
 
   if (id) {
     if (isPWA && shareAction === "watch") {
-      setPlayerStore("stream", "id", id);
-      setPlayerStore("isWatching", true);
+      setPlayerStore((s) => {
+        s.stream.id = id;
+        s.isWatching = true;
+      });
     } else {
-      if (params.size === 1) setNavStore("player", "state", true);
+      if (params.size === 1)
+        setNavStore((s) => {
+          s.player.state = true;
+        });
       await player(id);
       const t = params.get("t");
       if (t) {
         playerStore.audio.currentTime = Number(t);
-        setPlayerStore("currentTime", Number(t));
+        setPlayerStore((s) => {
+          s.currentTime = Number(t);
+        });
       }
     }
   }
@@ -96,15 +111,17 @@ export default async function () {
       detail?.removeAttribute("open");
   });
 
-  if (import.meta.env.PROD)
-    await import("virtual:pwa-register").then((pwa) => {
-      const handleUpdate = pwa.registerSW({
-        async onNeedRefresh() {
-          setStore("snackbar", `${t("updating")}`);
-          setTimeout(() => handleUpdate(true), 1500);
-        },
-      });
+  if (import.meta.env.PROD) {
+    const { registerSW } = await import("../registerSW");
+    await registerSW({
+      onNeedRefresh(applyUpdate) {
+        setStore((s) => {
+          s.snackbar = `${t("updating")}`;
+        });
+        setTimeout(applyUpdate, 1500);
+      },
     });
+  }
 
   seedReservedCollections();
   cleanseLibraryData();

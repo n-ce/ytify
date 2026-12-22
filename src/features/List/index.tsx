@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show, onCleanup, lazy } from "solid-js";
+import { createSignal, onSettled, Show, onCleanup, lazy } from "solid-js";
 import "./List.css";
 import {
   addToQueue,
@@ -86,8 +86,10 @@ export default function () {
     });
   };
 
-  onMount(() => {
-    setNavStore("list", "ref", listSection);
+  onSettled(() => {
+    setNavStore((s) => {
+      s.list.ref = listSection;
+    });
     listSection.scrollIntoView();
   });
 
@@ -123,7 +125,7 @@ export default function () {
         <i
           aria-label={t("list_mark_all")}
           class={"ri-checkbox-multiple-fill"}
-          onclick={() => {
+          onClick={() => {
             const items = currentList();
             if (markList().length === items.length && items.length > 0)
               setMarkList([]);
@@ -135,7 +137,7 @@ export default function () {
           <i
             aria-label={t("list_remove_marked")}
             class="ri-indeterminate-circle-line"
-            onclick={() => {
+            onClick={() => {
               removeFromCollection(listStore.id, markList());
               setMarkList([]);
             }}
@@ -147,14 +149,16 @@ export default function () {
           <i
             aria-label={t("list_enqueue_marked")}
             class="ri-list-check-2"
-            onclick={() => {
+            onClick={() => {
               const allSource = getSourceItems();
               const listToEnqueue = markList()
                 .map((id) => allSource.find((v) => v.id === id))
                 .filter(Boolean) as TrackItem[];
 
               if (listToEnqueue.length) {
-                setQueueStore("history", []);
+                setQueueStore((s) => {
+                  s.history = [];
+                });
                 addToQueue(listToEnqueue);
                 openSubView("queue");
               }
@@ -183,10 +187,10 @@ export default function () {
       class="listSearchInput"
       placeholder="Search within List"
       value={searchQuery()}
-      oninput={(e) => {
+      onInput={(e) => {
         setSearchQuery(e.currentTarget.value);
       }}
-      onkeydown={(e) => {
+      onKeyDown={(e) => {
         if (e.key === "Escape") {
           setIsSearching(false);
           setSearchQuery("");
@@ -222,7 +226,7 @@ export default function () {
     <section
       ref={listSection}
       id="listSection"
-      classList={{
+      class={{
         "album-section": isAlbum(),
       }}
     >
@@ -232,8 +236,10 @@ export default function () {
             <Show when={!markMode()} fallback={<MarkBar />}>
               <Show when={!isSearching()} fallback={<SearchInput />}>
                 <p
-                  onclick={() =>
-                    setListStore("showStreamsNumber", (prev) => !prev)
+                  onClick={() =>
+                    setListStore((s) => {
+                      s.showStreamsNumber = !s.showStreamsNumber;
+                    })
                   }
                   id="listTitle"
                 >
@@ -264,7 +270,7 @@ export default function () {
           <i
             aria-label={t("nav_search")}
             class={isSearching() ? "ri-close-line" : "ri-search-2-line"}
-            onclick={() => {
+            onClick={() => {
               const next = !isSearching();
               setIsSearching(next);
               if (!next) setSearchQuery("");
@@ -272,9 +278,9 @@ export default function () {
           ></i>
           <i
             aria-label={t("list_mark_mode")}
-            aria-checked={markMode()}
+            aria-checked={markMode() ? "true" : "false"}
             class={markMode() ? "ri-checkbox-fill" : "ri-checkbox-line"}
-            onclick={() => {
+            onClick={() => {
               const next = !markMode();
               setMarkMode(next);
               if (!next) setMarkList([]);
@@ -295,7 +301,7 @@ export default function () {
           <label for="sortMenu">{t("list_sort_order")} :</label>
           <select
             id="sortMenu"
-            onchange={(e) => {
+            onChange={(e) => {
               const newSortBy = e.target.value as SortBy;
               setLocalSortBy(newSortBy);
               setConfig("sortBy", newSortBy);
@@ -315,14 +321,13 @@ export default function () {
             }
           >
             <i
-              class="ri-draggable"
-              classList={{ active: showSortable() }}
-              onclick={() => setShowSortable(!showSortable())}
+              class={["ri-draggable", { active: showSortable() }]}
+              onClick={() => setShowSortable(!showSortable())}
             ></i>
           </Show>
           <i
             class={localSortOrder() === "asc" ? "ri-sort-asc" : "ri-sort-desc"}
-            onclick={() => {
+            onClick={() => {
               const newOrder = config.sortOrder === "asc" ? "desc" : "asc";
               setConfig("sortOrder", newOrder);
               setLocalSortOrder(newOrder);

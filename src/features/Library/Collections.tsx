@@ -71,7 +71,7 @@ export default function (props: {
             <a
               href={"?collection=" + item}
               class="clxn_item"
-              onclick={(e) => {
+              onClick={(e) => {
                 e.preventDefault();
                 fetchCollection(item);
               }}
@@ -95,7 +95,7 @@ export default function (props: {
           <a
             href={"?collection=" + CACHED_COLLECTION}
             class="clxn_item"
-            onclick={(e) => {
+            onClick={(e) => {
               e.preventDefault();
               fetchCollection(CACHED_COLLECTION);
             }}
@@ -108,7 +108,7 @@ export default function (props: {
           <a
             href={"?collection=" + DISCOVERY_COLLECTION}
             class="clxn_item"
-            onclick={(e) => {
+            onClick={(e) => {
               e.preventDefault();
               fetchCollection(DISCOVERY_COLLECTION);
             }}

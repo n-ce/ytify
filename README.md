@@ -1,5 +1,5 @@
 <div align="center">
- <a href="https://ytify.netlify.app"><img src="public/ytify_thumbnail_max.webp" width="70%"></a>
+ <a href="https://ytify.netlify.app"><img src="public/old-assets/ytify_thumbnail_max.webp" width="70%"></a>
 
 [![Netlify Status](https://api.netlify.com/api/v1/badges/fbbcc532-3ef6-41fc-b61e-26cb17cfb6ba/deploy-status)](https://app.netlify.com/sites/ytify/deploys)
 [![Telegram Online](https://img.shields.io/endpoint?style=flat&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fytifytg)](https://t.me/ytifytg)
@@ -13,6 +13,7 @@ _**Experience audio streaming on intention, not attention seeking algorithms or 
 The journey began with a frustration. As a regular user of NewPipe in 2021, I relied on it for background audio, but noticed its failure to stream under poor network conditions. This led to a simple support issue which, when left unresolved, became the seed for a solution. Taking the problem into my own hands, I started the ytify project in January 2022 to build an application that prioritized robust performance and efficient use of resources from the ground up.
 
 ## Features ✨
+
 - Slow Internet Speed Playback
 - Queue Management with Author Grouping
 - Collection Sharing through shareable links
@@ -20,7 +21,7 @@ The journey began with a frustration. As a regular user of NewPipe in 2021, I re
 - Sponsor Block support for when listening to videos
 - Dynamic Theming taken from album art
 - Cloud Sync across devices
-- Last FM Music Recommendations for Songs in Queue
+- ListenBrainz Music Recommendations for Songs in Queue
 - Support for saving progress on long audio listening sessions
 
 <img width="2526" height="1600" alt="image" src="https://github.com/user-attachments/assets/7e101587-c1f3-49c9-badc-b201f552ec03" />
@@ -28,7 +29,6 @@ The journey began with a frustration. As a regular user of NewPipe in 2021, I re
 <img width="3000" height="3600" alt="1000067919" src="https://github.com/user-attachments/assets/14ec1a13-3e04-4ca4-a005-eb33f53cdb67" />
 
 <img width="2526" height="1600" alt="image" src="https://github.com/user-attachments/assets/6cfee9bb-879c-4d96-8135-c65e8cfe9ffb" />
-
 
 ## YouTube Terms & Copyright ℹ️
 

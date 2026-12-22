@@ -14,7 +14,7 @@ import {
 } from "@stores";
 import { convertSStoHHMMSS } from "@utils";
 import { VOLUME_PRESETS } from "@config";
-import { Accessor, For, onMount, Setter, Show } from "solid-js";
+import { Accessor, For, onSettled, Setter, Show } from "solid-js";
 
 export default function (_: {
   showLyrics: Accessor<boolean>;
@@ -22,10 +22,16 @@ export default function (_: {
 }) {
   let slider!: HTMLInputElement;
 
-  onMount(() => {
+  onSettled(() => {
+    const stop = (e: Event) => e.stopPropagation();
     ["touchstart", "touchmove", "touchend"].forEach((type) => {
-      slider.addEventListener(type, (e) => e.stopPropagation());
+      slider.addEventListener(type, stop);
     });
+    return () => {
+      ["touchstart", "touchmove", "touchend"].forEach((type) => {
+        slider.removeEventListener(type, stop);
+      });
+    };
   });
 
   function updatePositionState() {
@@ -43,11 +49,11 @@ export default function (_: {
           value={playerStore.currentTime}
           max={playerStore.fullDuration}
           ref={slider}
-          onchange={(e) => {
+          onChange={(e) => {
             playerStore.audio.currentTime = parseInt(e.target.value);
           }}
-          onpointerup={() => slider.blur()}
-          onpointercancel={() => slider.blur()}
+          onPointerUp={() => slider.blur()}
+          onPointerCancel={() => slider.blur()}
         />
         <div>
           <p id="currentDuration">
@@ -63,7 +69,7 @@ export default function (_: {
             aria-label={t("player_play_previous")}
             class="ri-skip-back-fill"
             id="playPrevButton"
-            onclick={playPrev}
+            onClick={playPrev}
           ></button>
         </Show>
 
@@ -71,7 +77,7 @@ export default function (_: {
           aria-label={t("player_seek_backward")}
           class="ri-replay-15-line"
           id="seekBwdButton"
-          onclick={() => {
+          onClick={() => {
             playerStore.audio.currentTime -= 15;
           }}
         ></button>
@@ -82,7 +88,7 @@ export default function (_: {
           aria-label={t("player_seek_forward")}
           class="ri-forward-15-line"
           id="seekFwdButton"
-          onclick={() => {
+          onClick={() => {
             playerStore.audio.currentTime += 15;
           }}
         ></button>
@@ -95,11 +101,13 @@ export default function (_: {
         <select
           id="playSpeed"
           value={playerStore.playbackRate.toFixed(2)}
-          onchange={(e) => {
+          onChange={(e) => {
             const ref = e.target;
             const speed = parseFloat(ref.value);
             playerStore.audio.playbackRate = speed;
-            setPlayerStore("playbackRate", speed);
+            setPlayerStore((s) => {
+              s.playbackRate = speed;
+            });
             updatePositionState();
             ref.blur();
           }}
@@ -123,11 +131,13 @@ export default function (_: {
         <Show when={playerStore.isMusic}>
           <i
             aria-label={t("player_lyrics")}
-            class="ri-music-2-line"
-            classList={{
-              on: _.showLyrics(),
-            }}
-            onclick={() => _.setShowLyrics(!_.showLyrics())}
+            class={[
+              "ri-music-2-line",
+              {
+                on: _.showLyrics(),
+              },
+            ]}
+            onClick={() => _.setShowLyrics(!_.showLyrics())}
           ></i>
         </Show>
 
@@ -135,31 +145,40 @@ export default function (_: {
 
         <i
           aria-label={t("player_loop")}
-          class="ri-repeat-fill"
-          classList={{ on: playerStore.loop }}
-          onclick={() => {
+          class={["ri-repeat-fill", { on: playerStore.loop }]}
+          onClick={() => {
             const newLoopState = !playerStore.loop;
             playerStore.audio.loop = newLoopState;
-            setPlayerStore("loop", newLoopState);
+            setPlayerStore((s) => {
+              s.loop = newLoopState;
+            });
           }}
         ></i>
         <Show when={!playerStore.isMusic}>
           <i
             aria-label={t("actions_menu_watch_video")}
             class="ri-video-line"
-            onclick={() => setPlayerStore("isWatching", true)}
+            onClick={() =>
+              setPlayerStore((s) => {
+                s.isWatching = true;
+              })
+            }
           ></i>
 
           <i
             aria-label={t("player_save_progress")}
             class={`ri-signpost-${playerStore.saveProgress ? "fill" : "line"}`}
-            onclick={() => {
+            onClick={() => {
               if (playerStore.saveProgress) {
-                setPlayerStore("saveProgress", false);
+                setPlayerStore((s) => {
+                  s.saveProgress = false;
+                });
                 updateParam("t");
                 updateParam("s");
               } else {
-                setPlayerStore("saveProgress", true);
+                setPlayerStore((s) => {
+                  s.saveProgress = true;
+                });
                 if (playerStore.stream.id)
                   updateParam("s", playerStore.stream.id);
                 updateParam("t", playerStore.currentTime.toString());
@@ -171,7 +190,7 @@ export default function (_: {
         <select
           id="volumeChanger"
           value={playerStore.volume}
-          onchange={(e) => {
+          onChange={(e) => {
             setVolume(parseFloat(e.target.value));
             e.target.blur();
           }}

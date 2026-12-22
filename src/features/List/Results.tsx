@@ -18,7 +18,9 @@ export default function Results(_: {
     _.items !== undefined ? _.items : (listStore.list as TrackItem[]);
 
   const handleReorder = (newList: TrackItem[]) => {
-    setListStore("list", newList as YTItem[]);
+    setListStore((s) => {
+      s.list = newList as YTItem[];
+    });
 
     if (listStore.type === "collection") {
       const collectionId = listStore.id;
@@ -86,7 +88,7 @@ export default function Results(_: {
         <Show
           when={listStore.type === "playlists" && listStore.hasContinuation}
         >
-          <button class="loadAllBtn" onclick={loadAll}>
+          <button class="loadAllBtn" onClick={loadAll}>
             {t("list_load_all")}
           </button>
         </Show>

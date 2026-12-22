@@ -1,21 +1,26 @@
-import type { JSXElement } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { t } from "@stores";
 
 type Selector = {
   label: TranslationKeys | string;
   id: string;
-  onchange: (e: { target: HTMLSelectElement }) => void;
+  onChange: (e: { target: HTMLSelectElement }) => void;
   value: string;
-  children: JSXElement;
+  children: JSX.Element;
 };
 
-export function Selector(_: Selector) {
+export function Selector(props: Selector) {
   let target!: HTMLSelectElement;
   return (
     <span>
-      <label for={_.id}>{t(_.label as TranslationKeys)}</label>
-      <select id={_.id} onchange={_.onchange} ref={target} value={_.value}>
-        {_.children}
+      <label for={props.id}>{t(props.label as TranslationKeys)}</label>
+      <select
+        id={props.id}
+        onChange={props.onChange}
+        ref={target}
+        value={props.value}
+      >
+        {props.children}
       </select>
     </span>
   );

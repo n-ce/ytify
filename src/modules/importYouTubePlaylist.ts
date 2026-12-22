@@ -93,7 +93,9 @@ export default async function importYouTubePlaylist() {
   );
 
   if (!ids.length) {
-    setStore("snackbar", t("library_import_yt_playlist_invalid"));
+    setStore((s) => {
+      s.snackbar = t("library_import_yt_playlist_invalid");
+    });
     return;
   }
 
@@ -102,28 +104,33 @@ export default async function importYouTubePlaylist() {
   const pending = ids.filter((id) => !known.has(id));
 
   if (!pending.length) {
-    setStore("snackbar", t("list_already_exists"));
+    setStore((s) => {
+      s.snackbar = t("list_already_exists");
+    });
     return;
   }
 
-  setStore("snackbar", t("loading"));
+  setStore((s) => {
+    s.snackbar = t("loading");
+  });
 
   const imported = (await Promise.all(pending.map(fetchPlaylist))).filter(
     Boolean,
   ) as Playlist[];
 
   if (!imported.length) {
-    setStore("snackbar", t("fetchlist_error"));
+    setStore((s) => {
+      s.snackbar = t("fetchlist_error");
+    });
     return;
   }
 
   saveLists("playlists", [...saved, ...imported]);
-  setStore("libraryUpdated", (c) => c + 1);
-  setStore(
-    "snackbar",
-    t(
+  setStore((s) => {
+    s.libraryUpdated += 1;
+    s.snackbar = t(
       "library_import_yt_playlist_success",
       imported.map((playlist) => playlist.name).join(", "),
-    ),
-  );
+    );
+  });
 }

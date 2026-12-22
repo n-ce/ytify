@@ -1,0 +1,61 @@
+/* Modern, low-specificity CSS reset */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+}
+
+:where(:not(dialog)) {
+  margin: 0;
+}
+
+:where(html) {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+:where(body) {
+  min-height: 100dvh;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(img, picture, video, canvas, svg) {
+  display: block;
+  max-width: 100%;
+}
+
+:where(input, button, textarea, select) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+:where(button, select) {
+  background: transparent;
+  border: none;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+:where(button, [role="button"], select, summary, a[href], label[for]) {
+  cursor: pointer;
+}
+
+:where(a) {
+  text-decoration: inherit;
+}
+
+:where(p, h1, h2, h3, h4, h5, h6) {
+  overflow-wrap: break-word;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(html) {
+    scroll-behavior: smooth;
+  }
+}

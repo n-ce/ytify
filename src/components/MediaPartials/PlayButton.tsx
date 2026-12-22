@@ -12,7 +12,7 @@ export default function () {
     <button
       class={icons[playerStore.playbackState]}
       id="playButton"
-      onclick={() => {
+      onClick={() => {
         const { stream, playbackState, audio } = playerStore;
         if (stream.id && playbackState === "playing") audio.pause();
         else audio.play();

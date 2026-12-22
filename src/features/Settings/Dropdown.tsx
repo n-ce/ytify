@@ -37,18 +37,18 @@ export default function Dropdown() {
         <i aria-label={t("settings_more_options")} class="ri-more-2-fill"></i>
       </summary>
       <ul>
-        <li onclick={clearCache}>
+        <li onClick={clearCache}>
           <i class="ri-delete-bin-2-line"></i>&nbsp;{t("settings_clear_cache")}
         </li>
         <li
-          onclick={() => {
+          onClick={() => {
             lsRemove("config");
             location.reload();
           }}
         >
           <i class="ri-refresh-line"></i>&nbsp;{t("settings_restore")}
         </li>
-        <li onclick={exportSettings}>
+        <li onClick={exportSettings}>
           <i class="ri-export-line"></i>&nbsp;{t("settings_export")}
         </li>
         <li>
@@ -59,7 +59,7 @@ export default function Dropdown() {
             type="file"
             id="importSettingsBtn"
             style="display:none"
-            onchange={importSettings}
+            onChange={importSettings}
           />
         </li>
       </ul>

@@ -1,15 +1,7 @@
 /* @refresh reload */
 
-import {
-  lazy,
-  onMount,
-  onCleanup,
-  createSignal,
-  Show,
-  Switch,
-  Match,
-} from "solid-js";
-import { render } from "solid-js/web";
+import { lazy, onSettled, createSignal, Show, Switch, Match } from "solid-js";
+import { render } from "@solidjs/web";
 import { syncLibrary } from "@modules/library";
 import { themer } from "@modules/theme";
 import {
@@ -50,7 +42,7 @@ export default function App() {
   let leftPanelRef!: HTMLDivElement;
   let rightPanelRef!: HTMLDivElement;
 
-  onMount(async () => {
+  onSettled(() => {
     if ("launchQueue" in window) {
       (window as any).launchQueue.setConsumer(() => {});
     }
@@ -59,7 +51,6 @@ export default function App() {
     const updateOrientation = (e: MediaQueryListEvent) =>
       setIsPortrait(e.matches);
     mql.addEventListener("change", updateOrientation);
-    onCleanup(() => mql.removeEventListener("change", updateOrientation));
 
     let scrollTimeout: number;
     const checkScrollCompletion = () => {
@@ -70,13 +61,17 @@ export default function App() {
       // Fully scrolled to right panel (within 5px tolerance)
       if (maxScroll > 0 && scrollLeft >= maxScroll - 5) {
         if (navStore.player.state) {
-          setNavStore("player", "state", false);
+          setNavStore((s) => {
+            s.player.state = false;
+          });
         }
       }
       // Fully scrolled to left panel (player)
       else if (scrollLeft <= 5) {
         if (!navStore.player.state) {
-          setNavStore("player", "state", true);
+          setNavStore((s) => {
+            s.player.state = true;
+          });
         }
       }
     };
@@ -90,11 +85,6 @@ export default function App() {
     mainRef?.addEventListener("scroll", onScroll, { passive: true });
     mainRef?.addEventListener("scrollend", checkScrollCompletion, {
       passive: true,
-    });
-    onCleanup(() => {
-      clearTimeout(scrollTimeout);
-      mainRef?.removeEventListener("scroll", onScroll);
-      mainRef?.removeEventListener("scrollend", checkScrollCompletion);
     });
 
     const focusSearchInput = (attempt = 0) => {
@@ -176,22 +166,35 @@ export default function App() {
     };
 
     window.addEventListener("keydown", onKeyDown);
-    onCleanup(() => {
+
+    void (async () => {
+      await import("@modules/start.ts").then((mod) => mod.default());
+
+      if (params.has("s")) {
+        setNavStore((s) => {
+          s.player.state = true;
+        });
+        leftPanelRef?.scrollIntoView({ behavior: "instant" });
+      } else {
+        setNavStore((s) => {
+          s.player.state = false;
+        });
+        rightPanelRef?.scrollIntoView({ behavior: "instant" });
+      }
+
+      setStore((s) => {
+        s.syncState = "synced";
+      });
+      syncLibrary("init");
+    })();
+
+    return () => {
+      mql.removeEventListener("change", updateOrientation);
+      clearTimeout(scrollTimeout);
+      mainRef?.removeEventListener("scroll", onScroll);
+      mainRef?.removeEventListener("scrollend", checkScrollCompletion);
       window.removeEventListener("keydown", onKeyDown);
-    });
-
-    await import("@modules/start.ts").then((mod) => mod.default());
-
-    if (params.has("s")) {
-      setNavStore("player", "state", true);
-      leftPanelRef?.scrollIntoView({ behavior: "instant" });
-    } else {
-      setNavStore("player", "state", false);
-      rightPanelRef?.scrollIntoView({ behavior: "instant" });
-    }
-
-    setStore("syncState", "synced");
-    syncLibrary("init");
+    };
   });
 
   const Queue = navStore.queue.component;
@@ -205,7 +208,7 @@ export default function App() {
     <>
       <main
         ref={mainRef}
-        classList={{
+        class={{
           "player-closed": isPortrait() && !navStore.player.state,
         }}
       >

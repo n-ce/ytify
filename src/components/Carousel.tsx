@@ -1,11 +1,12 @@
-import { For, Show, JSXElement } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import ListItem from "./ListItem";
 
 export interface CarouselProps<T = any> {
   items: T[] | undefined;
   carouselClass?: string;
   itemType?: "album" | "playlist" | "channel" | "artist";
-  renderItem?: (item: T) => JSXElement;
+  renderItem?: (item: T) => JSX.Element;
   /** Collapse items onto multiple rows instead of scrolling horizontally. */
   wrap?: boolean;
 }

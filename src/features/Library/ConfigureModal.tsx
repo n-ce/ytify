@@ -1,5 +1,5 @@
-import { For, onMount } from "solid-js";
-import { Portal } from "solid-js/web";
+import { For, onSettled } from "solid-js";
+import { Portal } from "@solidjs/web";
 import { t } from "@stores";
 import {
   cachingMode,
@@ -38,7 +38,7 @@ const visibleSections = () =>
 export default function ConfigureModal(props: { close: () => void }) {
   let dialogRef!: HTMLDialogElement;
 
-  onMount(() => {
+  onSettled(() => {
     dialogRef?.showModal();
   });
 
@@ -60,15 +60,15 @@ export default function ConfigureModal(props: { close: () => void }) {
       <dialog
         ref={dialogRef}
         class="displayer configure-library-modal"
-        onclick={handleBackdropClick}
-        onclose={props.close}
+        onClick={handleBackdropClick}
+        onClose={props.close}
       >
         <div class="configure-modal-header">
           <h4>{t("library_configure")}</h4>
           <button
             type="button"
             class="ri-close-large-line"
-            onclick={() => {
+            onClick={() => {
               dialogRef?.close();
             }}
             aria-label={t("close")}
@@ -83,10 +83,10 @@ export default function ConfigureModal(props: { close: () => void }) {
                 <div
                   class="configure-item"
                   role="checkbox"
-                  aria-checked={isChecked()}
+                  aria-checked={isChecked() ? "true" : "false"}
                   tabindex="0"
-                  onclick={() => setLibrarySection(item.key, !isChecked())}
-                  onkeydown={(e) => {
+                  onClick={() => setLibrarySection(item.key, !isChecked())}
+                  onKeyDown={(e) => {
                     if (e.key === " " || e.key === "Enter") {
                       e.preventDefault();
                       setLibrarySection(item.key, !isChecked());

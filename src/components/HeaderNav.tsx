@@ -1,4 +1,5 @@
-import { JSX, Show } from "solid-js";
+import { Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   navStore,
   openSubView,
@@ -48,32 +49,33 @@ export default function HeaderNav(props: HeaderNavProps) {
 
       <nav class="header-nav">
         <span
-          class="header-nav-item"
-          classList={{ active: navStore.active === "queue" }}
-          onclick={() => handleNavClick("queue")}
+          class={["header-nav-item", { active: navStore.active === "queue" }]}
+          onClick={() => handleNavClick("queue")}
         >
           {t("nav_queue")}
         </span>
         <span
-          class="header-nav-item"
-          classList={{ active: navStore.active === "search" }}
-          onclick={() => handleNavClick("search")}
+          class={["header-nav-item", { active: navStore.active === "search" }]}
+          onClick={() => handleNavClick("search")}
         >
           {t("nav_search")}
         </span>
         <span
-          class="header-nav-item"
-          classList={{ active: navStore.active === "library" }}
-          onclick={() => handleNavClick("library")}
+          class={["header-nav-item", { active: navStore.active === "library" }]}
+          onClick={() => handleNavClick("library")}
         >
           {t("nav_library")}
         </span>
         <Show when={navStore.active === "list"}>
           <span
-            class="header-nav-item header-nav-list"
-            classList={{ active: navStore.active === "list" }}
-            onclick={() => {
-              setListStore("showStreamsNumber", (prev) => !prev);
+            class={[
+              "header-nav-item header-nav-list",
+              { active: navStore.active === "list" },
+            ]}
+            onClick={() => {
+              setListStore((s) => {
+                s.showStreamsNumber = !s.showStreamsNumber;
+              });
             }}
             title={listDisplayName()}
           >

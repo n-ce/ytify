@@ -1,4 +1,4 @@
-import { For, onMount, Show } from "solid-js";
+import { For, onSettled, Show } from "solid-js";
 import {
   clearSuggestions,
   getSearchResults,
@@ -16,16 +16,18 @@ export default function () {
   let superInput!: HTMLInputElement;
   let blurTimeout: ReturnType<typeof setTimeout> | undefined;
 
-  onMount(() => {
-    getSearchResults();
+  onSettled(() => {
+    void getSearchResults();
   });
 
   function textToSearch(text: string) {
     superInput.blur();
     clearSuggestions();
-    setSearchStore("page", 1);
-    setSearchStore("results", []);
-    setSearchStore("query", text);
+    setSearchStore((s) => {
+      s.page = 1;
+      s.results = [];
+      s.query = text;
+    });
     getSearchResults(true);
   }
 
@@ -38,7 +40,7 @@ export default function () {
         ref={superInput}
         class="superInput"
         autocomplete="off"
-        onpaste={async (e) => {
+        onPaste={async (e) => {
           const pastedText = e.clipboardData?.getData("text");
           const id = idFromURL(pastedText || "");
           const separators = ["\n", " ", ","];
@@ -66,38 +68,36 @@ export default function () {
             return;
           }
         }}
-        onblur={() => {
+        onBlur={() => {
           // Deferred so a mousedown on a suggestion still lands, but cancelled by
           // onfocus so refocusing cannot be wiped by a stale timer.
           clearTimeout(blurTimeout);
           blurTimeout = setTimeout(clearSuggestions, 150);
         }}
-        onfocus={() => {
+        onFocus={() => {
           clearTimeout(blurTimeout);
           if (searchStore.query) return;
-          setSearchStore(
-            "suggestions",
-            "data",
-            [...drawer.recentSearches].reverse(),
-          );
+          setSearchStore((s) => {
+            s.suggestions.data = [...drawer.recentSearches].reverse();
+          });
         }}
-        oninput={async (e) => {
+        onInput={async (e) => {
           const { value } = e.target;
-          setSearchStore("query", value);
+          setSearchStore((s) => {
+            s.query = value;
+          });
 
           if (!value) {
             clearSuggestions();
-            setSearchStore(
-              "suggestions",
-              "data",
-              [...drawer.recentSearches].reverse(),
-            );
+            setSearchStore((s) => {
+              s.suggestions.data = [...drawer.recentSearches].reverse();
+            });
             return;
           }
 
           getSearchSuggestions(value);
         }}
-        onkeydown={(e) => {
+        onKeyDown={(e) => {
           const { data, index } = searchStore.suggestions;
 
           if (e.key === "Enter") {
@@ -107,19 +107,15 @@ export default function () {
           }
 
           if (e.key === "ArrowUp") {
-            setSearchStore(
-              "suggestions",
-              "index",
-              index === -1 ? data.length - 1 : index - 1,
-            );
+            setSearchStore((s) => {
+              s.suggestions.index = index === -1 ? data.length - 1 : index - 1;
+            });
           }
 
           if (e.key === "ArrowDown") {
-            setSearchStore(
-              "suggestions",
-              "index",
-              index === data.length ? -1 : index + 1,
-            );
+            setSearchStore((s) => {
+              s.suggestions.index = index === data.length ? -1 : index + 1;
+            });
           }
 
           document
@@ -136,14 +132,14 @@ export default function () {
           <For each={searchStore.suggestions.data}>
             {(item, index) => (
               <li
-                classList={{
+                class={{
                   hover: index() === searchStore.suggestions.index,
                 }}
-                onmousedown={(e) => {
+                onMouseDown={(e) => {
                   e.preventDefault();
                   textToSearch(item);
                 }}
-                onclick={() => {
+                onClick={() => {
                   textToSearch(item);
                 }}
               >

@@ -1,7 +1,7 @@
 import {
   Show,
   lazy,
-  onMount,
+  onSettled,
   createMemo,
   createSignal,
   createEffect,
@@ -40,8 +40,10 @@ export default function () {
   const [sortMode, setSortMode] = createSignal<LibrarySort>(config.librarySort);
   const [isSearching, setIsSearching] = createSignal(false);
 
-  onMount(() => {
-    setNavStore("library", "ref", libraryRef);
+  onSettled(() => {
+    setNavStore((s) => {
+      s.library.ref = libraryRef;
+    });
     libraryRef.scrollIntoView();
   });
 
@@ -131,11 +133,12 @@ export default function () {
   });
 
   // A persisted tab can disappear when a shelf is emptied or disabled.
-  createEffect(() => {
-    if (!tabs().some((tab) => tab.value === activeTab())) {
-      selectTab("quickAccess");
-    }
-  });
+  createEffect(
+    () => !tabs().some((tab) => tab.value === activeTab()),
+    (missing) => {
+      if (missing) selectTab("quickAccess");
+    },
+  );
 
   return (
     <section class="library" ref={libraryRef}>
@@ -156,7 +159,7 @@ export default function () {
             aria-label={t(
               sortMode() === "name" ? "list_sort_name" : "list_sort_modified",
             )}
-            onclick={toggleSort}
+            onClick={toggleSort}
           >
             <i
               class={sortMode() === "name" ? "ri-sort-asc" : "ri-sort-desc"}

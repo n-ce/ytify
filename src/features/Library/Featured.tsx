@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import { getCollectionItems } from "@modules/library";
 import Carousel from "@components/Carousel";
 import { t, store } from "@stores";
@@ -100,8 +100,8 @@ export default function () {
     }
   };
 
-  onMount(() => {
-    updateFeatured();
+  onSettled(() => {
+    void updateFeatured();
   });
 
   return (

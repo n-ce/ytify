@@ -11,7 +11,6 @@ import { removeFromCollection, getCollectionItems } from "@modules/library";
 import { player } from "@modules/playback";
 import {
   setStore,
-  store,
   queueStore,
   setQueueStore,
   listStore,
@@ -38,13 +37,27 @@ export default function (
     removeMode?: boolean;
   },
 ) {
-  const [getImage, setImage] = createSignal("");
+  const isAlbum =
+    data.context?.id.startsWith("MPREb") || listStore.type === "album";
+  const isFromArtist = data.context?.id?.startsWith("Artist - ");
+  const isMusic = isTopicAuthor(data.author);
+  const music =
+    data.type === "song" ||
+    data.context?.id === "favorites" ||
+    isFromArtist ||
+    (data.context?.src === "queue" && isMusic);
+
+  const [getImage, setImage] = createSignal(
+    config.loadImage && !isAlbum
+      ? generateImageUrl(data.img || data.id, "mq", music)
+      : "",
+  );
 
   let parent!: HTMLAnchorElement;
 
   function handleThumbnailLoad(e: Event) {
     const src = getImage();
-    if (src.startsWith("blob:") || src.includes("/logo192.png")) {
+    if (src.startsWith("blob:") || src.includes("/logo/x192.png")) {
       parent.classList.remove("ravel");
       return;
     }
@@ -97,23 +110,12 @@ export default function (
         return;
       }
       // 4. Final fallback to logo
-      setImage("/logo192.png");
+      setImage("/logo/x192.png");
       parent.classList.remove("ravel");
     });
   }
 
-  const isAlbum =
-    data.context?.id.startsWith("MPREb") || listStore.type === "album";
-  const isFromArtist = data.context?.id?.startsWith("Artist - ");
-  const isMusic = isTopicAuthor(data.author);
-  const music =
-    data.type === "song" ||
-    data.context?.id === "favorites" ||
-    isFromArtist ||
-    (data.context?.src === "queue" && isMusic);
-
   if (config.loadImage && !isAlbum) {
-    setImage(generateImageUrl(data.img || data.id, "mq", music));
     getCachedThumbnailUrl(data.id, music).then((cached) => {
       if (cached) setImage(cached);
     });
@@ -121,31 +123,28 @@ export default function (
 
   return (
     <a
-      class="streamItem card card--interactive"
-      classList={{
-        ravel: config.loadImage && !isAlbum,
-        marked: data.mark?.get(data.id),
-        delete: data.removeMode,
-      }}
+      class={[
+        "streamItem card card--interactive",
+        {
+          ravel: config.loadImage && !isAlbum,
+          marked: data.mark?.get(data.id),
+          delete: data.removeMode,
+        },
+      ]}
       href={hostResolver("/watch?v=" + data.id)}
       ref={parent}
-      onclick={(e) => {
+      onClick={(e) => {
         e.preventDefault();
 
         if (data.removeMode) {
-          setQueueStore("list", (list) => {
-            const index = list.findIndex(
+          setQueueStore((s) => {
+            const index = s.list.findIndex(
               (item) =>
                 item.id === data.id &&
                 item.context?.id === data.context?.id &&
                 item.context?.src === data.context?.src,
             );
-            if (index !== -1) {
-              const newList = [...list];
-              newList.splice(index, 1);
-              return newList;
-            }
-            return list;
+            if (index !== -1) s.list.splice(index, 1);
           });
           return;
         }
@@ -157,30 +156,32 @@ export default function (
 
         if (!e.target.classList.contains("ri-more-2-fill")) {
           if (playerStore.stream.id) {
-            setQueueStore("history", (h) => [{ ...playerStore.stream }, ...h]);
+            setQueueStore((s) => {
+              s.history.unshift({ ...playerStore.stream });
+            });
           }
 
-          setPlayerStore("stream", {
-            id: data.id,
-            title: data.title,
-            author: data.author || "",
-            duration: data.duration,
-            authorId: data.authorId || "",
-          });
-
-          if (data.albumId) setPlayerStore("stream", "albumId", data.albumId);
-          else if (playerStore.stream.albumId)
-            setPlayerStore("stream", "albumId", undefined);
-
-          setPlayerStore("context", {
-            id: data.context?.id || "",
-            src: data.context?.src || "",
+          setPlayerStore((s) => {
+            s.stream = {
+              id: data.id,
+              title: data.title,
+              author: data.author || "",
+              duration: data.duration,
+              authorId: data.authorId || "",
+              ...(data.albumId ? { albumId: data.albumId } : {}),
+            };
+            s.context = {
+              id: data.context?.id || "",
+              src: data.context?.src || "",
+            };
           });
 
           const isPortrait = matchMedia("(orientation:portrait)").matches;
 
           if (isPortrait) {
-            setNavStore("player", "state", Boolean(config.watchMode));
+            setNavStore((s) => {
+              s.player.state = Boolean(config.watchMode);
+            });
 
             if (config.watchMode) navStore.player.ref?.scrollIntoView();
           }
@@ -216,40 +217,35 @@ export default function (
                   if (!historyIds.has(item.id)) zigzagQueue.push(item);
                 }
               }
-              setQueueStore("list", zigzagQueue);
+              setQueueStore((s) => {
+                s.list = zigzagQueue;
+              });
             }
           }
 
           player(data.id);
 
-          setQueueStore("list", (list) => {
-            const index = list.findIndex(
+          setQueueStore((s) => {
+            const index = s.list.findIndex(
               (item) =>
                 item.id === data.id &&
                 item.context?.id === data.context?.id &&
                 item.context?.src === data.context?.src,
             );
-            if (index !== -1) {
-              const newList = [...list];
-              newList.splice(index, 1);
-              return newList;
-            }
-            return list;
+            if (index !== -1) s.list.splice(index, 1);
           });
         } else {
-          setStore("actionsMenu", {
-            id: data.id,
-            title: data.title,
-            author: data.author,
-            duration: data.duration,
-            authorId: data.authorId,
-            context: data.context,
+          setStore((s) => {
+            s.actionsMenu = {
+              id: data.id,
+              title: data.title,
+              author: data.author,
+              duration: data.duration,
+              authorId: data.authorId,
+              context: data.context,
+              ...(data.albumId ? { albumId: data.albumId } : {}),
+            };
           });
-
-          const { albumId } = data;
-          if (store.actionsMenu?.albumId)
-            setStore("actionsMenu", "albumId", undefined);
-          if (albumId) setStore("actionsMenu", "albumId", albumId);
         }
       }}
     >
@@ -257,8 +253,8 @@ export default function (
         <Show when={!isAlbum && config.loadImage} fallback={data.duration}>
           <img
             crossorigin="anonymous"
-            onerror={handleThumbnailError}
-            onload={handleThumbnailLoad}
+            onError={handleThumbnailError}
+            onLoad={handleThumbnailLoad}
             src={getImage()}
           />
           <p class="duration">{data.duration}</p>

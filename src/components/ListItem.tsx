@@ -34,9 +34,11 @@ export default function (data: YTListItem) {
         (config.loadImage ? "ravel" : "")
       }
       href={hostResolver(url)}
-      onclick={(e) => {
+      onClick={(e) => {
         e.preventDefault();
-        setListStore("img", data.img);
+        setListStore((s) => {
+          s.img = data.img;
+        });
         getList(data.id, data.type);
       }}
     >

@@ -19,8 +19,12 @@ export default function (
 
   if (isFallback) {
     if (!playerStore.isWatching && !prefetch) {
-      setStore("snackbar", "Error 403 : Unauthenticated Stream");
-      setPlayerStore("playbackState", "none");
+      setStore((s) => {
+        s.snackbar = "Error 403 : Unauthenticated Stream";
+      });
+      setPlayerStore((s) => {
+        s.playbackState = "none";
+      });
     }
     streamCache.remove(id);
     return;
@@ -28,11 +32,13 @@ export default function (
 
   if (!proxy || isAlreadyProxy) {
     if (!prefetch) {
-      setPlayerStore({
-        playbackState: "none",
-        status: "Streaming Failed EA",
+      setPlayerStore((s) => {
+        s.playbackState = "none";
+        s.status = "Streaming Failed EA";
       });
-      setStore("snackbar", "Streaming Failed EA");
+      setStore((s) => {
+        s.snackbar = "Streaming Failed EA";
+      });
       console.log(audio.src);
     }
     streamCache.remove(id);
@@ -46,9 +52,9 @@ export default function (
     audio.dataset.retried = "true";
     audio.src = newSrc;
   } else if (!prefetch) {
-    setPlayerStore({
-      playbackState: "none",
-      status: "Streaming Failed EB",
+    setPlayerStore((s) => {
+      s.playbackState = "none";
+      s.status = "Streaming Failed EB";
     });
     streamCache.remove(id);
   }

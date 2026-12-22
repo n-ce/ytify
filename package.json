@@ -1,45 +1,45 @@
 {
   "name": "ytify",
-  "version": "8.5-Ultra",
+  "version": "9.0-Refresh",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "serve": "vite preview",
     "test": "bun test scripts/",
-    "validate": "bun lint ; bun check ; bun fmt ; knip --ignore 'netlify'",
-    "build": "bun run scripts/generate-icons.ts && tsc && vite build"
+    "check:modern": "bunx modern-web-guidance@latest legacy-scan src",
+    "validate": "bun lint src && bun fmt --check index.html src oxlint.config.ts tsconfig.json vite.config.ts package.json public/manifest.webmanifest AGENTS.md && tsc --noEmit",
+    "icons": "bun run scripts/generate-icons.ts",
+    "build": "tsc && vite build"
   },
   "knip": {
     "ignore": [
-      "netlify/**"
+      "netlify/**",
+      "src-old/**"
     ]
   },
   "dependencies": {
-    "solid-js": "^1.9.19"
+    "@solidjs/web": "^2.0.6",
+    "idb": "^8.0.4",
+    "solid-js": "^2.0.6"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261112.1",
-    "@netlify/blobs": "^11.1.9",
-    "@netlify/edge-functions": "^4.0.4",
-    "@netlify/functions": "^6.1.1",
-    "@types/bun": "^1.4.4",
-    "@types/node": "^26.6.6",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@netlify/blobs": "^11.1.15",
+    "@netlify/edge-functions": "^5.1.1",
+    "@netlify/functions": "^7.1.1",
+    "@solidjs/diagnostics": "^2.0.6",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
     "@types/subset-font": "^2.3.0",
-    "autoprefixer": "^10.6.2",
-    "knip": "^6.45.1",
-    "open-props": "1.7.23",
-    "postcss-jit-props": "1.0.16",
+    "autoprefixer": "^10.7.1",
+    "eslint-plugin-solid": "~0.20.1",
+    "knip": "^6.57.0",
     "remixicon": "^4.9.1",
-    "subset-font": "^2.9.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vite-plugin-pwa": "^2.0.0",
-    "vite-plugin-solid": "^2.11.16",
+    "subset-font": "^2.10.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
     "youtubei.js": "18.3.0"
-  },
-  "overrides": {
-    "glob": "^14.0.5",
-    "minimatch": "^11.0.8",
-    "deepmerge": "npm:@stackline/deepmerge@^1.1.0"
   },
   "browserslist": [
     "defaults"

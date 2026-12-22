@@ -1,4 +1,4 @@
-import { onMount, Show, lazy } from "solid-js";
+import { onSettled, Show, lazy } from "solid-js";
 import "./Search.css";
 import Results from "./Results";
 import Input from "./Input";
@@ -12,8 +12,10 @@ const About = lazy(() => import("./About"));
 export default function () {
   let searchRef!: HTMLElement;
 
-  onMount(() => {
-    setNavStore("search", "ref", searchRef);
+  onSettled(() => {
+    setNavStore((s) => {
+      s.search.ref = searchRef;
+    });
     searchRef.scrollIntoView();
   });
 

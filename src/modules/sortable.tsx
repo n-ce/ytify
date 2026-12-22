@@ -1,4 +1,5 @@
-import { For, JSX, onCleanup, onMount } from "solid-js";
+import { For, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { reorderItem } from "@utils";
 
 interface SortableProps<T> {
@@ -233,20 +234,19 @@ function SortableList<T>(props: SortableProps<T>) {
     e.preventDefault();
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!containerRef) return;
     containerRef.addEventListener("pointerdown", onPointerDown);
     containerRef.addEventListener("click", onHandleClick, true);
     containerRef.addEventListener("dragstart", onNativeDragStart);
-  });
-
-  onCleanup(() => {
-    if (containerRef) {
-      containerRef.removeEventListener("pointerdown", onPointerDown);
-      containerRef.removeEventListener("click", onHandleClick, true);
-      containerRef.removeEventListener("dragstart", onNativeDragStart);
-    }
-    cleanup();
+    return () => {
+      if (containerRef) {
+        containerRef.removeEventListener("pointerdown", onPointerDown);
+        containerRef.removeEventListener("click", onHandleClick, true);
+        containerRef.removeEventListener("dragstart", onNativeDragStart);
+      }
+      cleanup();
+    };
   });
 
   return (

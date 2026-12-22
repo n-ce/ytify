@@ -300,7 +300,9 @@ export function recordTrackPlay(track: TrackItem) {
     saveTracksMap(tracks);
   }
 
-  setStore("libraryUpdated", (c) => (c || 0) + 1);
+  setStore((s) => {
+    s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+  });
 }
 
 export function cacheTrackOnFinished(track: TrackItem) {
@@ -347,8 +349,13 @@ export function setCachingMode(mode: CachingMode) {
     updateParam("collection");
   }
 
-  setStore("libraryUpdated", (c) => (c || 0) + 1);
-  if (navStore.active === "library") setNavStore("active", "library");
+  setStore((s) => {
+    s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+  });
+  if (navStore.active === "library")
+    setNavStore((s) => {
+      s.active = "library";
+    });
 }
 
 /** Cache limit removed - no-op for backward compatibility */
@@ -469,7 +476,9 @@ export const metaUpdater = (key: string, remove?: boolean) => {
   else meta[key] = timestamp;
 
   lsSetJSON("library_meta", meta);
-  setStore("syncState", "dirty");
+  setStore((s) => {
+    s.syncState = "dirty";
+  });
   syncLibrary("schedule");
 };
 
@@ -477,7 +486,9 @@ export function createCollection(title: string) {
   const taken =
     getCollectionsKeys().includes(title) || title in RESERVED_COLLECTIONS;
   if (taken) {
-    setStore("snackbar", t("list_already_exists"));
+    setStore((s) => {
+      s.snackbar = t("list_already_exists");
+    });
     return;
   }
 
@@ -491,7 +502,9 @@ export function renameCollection(oldName: string, newName: string) {
 
   const collections = getCollectionsKeys();
   if (collections.includes(newName) || newName in RESERVED_COLLECTIONS) {
-    setStore("snackbar", t("list_already_exists"));
+    setStore((s) => {
+      s.snackbar = t("list_already_exists");
+    });
     return;
   }
 
@@ -509,7 +522,9 @@ export function rehydrateStores() {
   }
 
   if (navStore.active === "library") {
-    setNavStore("active", "library");
+    setNavStore((s) => {
+      s.active = "library";
+    });
   }
 }
 
@@ -527,7 +542,9 @@ export async function fetchCollection(
 
   openSubView("list");
 
-  setListStore("isLoading", true);
+  setListStore((s) => {
+    s.isLoading = true;
+  });
 
   const display =
     id === CACHED_COLLECTION
@@ -540,12 +557,12 @@ export async function fetchCollection(
   const { reservedCollections } = listStore;
   const isReserved = reservedCollections.includes(id);
 
-  setListStore({
-    name: decodeURIComponent(display),
-    id: id,
-    type: "collection",
-    isReversed: isReserved,
-    isShared: shared,
+  setListStore((s) => {
+    s.name = decodeURIComponent(display);
+    s.id = id;
+    s.type = "collection";
+    s.isReversed = isReserved;
+    s.isShared = shared;
   });
 
   if (shared) {
@@ -556,7 +573,9 @@ export async function fetchCollection(
     updateParam("collection", id);
   }
 
-  setListStore("isLoading", false);
+  setListStore((s) => {
+    s.isLoading = false;
+  });
 
   document.title = display + " - ytify";
 }
@@ -576,7 +595,9 @@ function setObserver(callback: () => number) {
     }),
   );
   obs.observe(ref);
-  setListStore("observer", obs);
+  setListStore((s) => {
+    s.observer = obs;
+  });
 }
 
 function getLocalCollection(collection: string) {
@@ -598,31 +619,39 @@ function getLocalCollection(collection: string) {
     };
 
     if (items.length === 0) {
-      setStore("snackbar", "No items found");
-      setListStore({
-        ...flags,
-        list: [],
-        length: 0,
-        name: displayName,
-        id: collection,
+      setStore((s) => {
+        s.snackbar = "No items found";
+      });
+      setListStore((s) => {
+        Object.assign(s, flags);
+        s.list = [];
+        s.length = 0;
+        s.name = displayName;
+        s.id = collection;
       });
       return;
     }
 
-    setListStore({
-      ...flags,
-      name: displayName,
-      id: collection,
-      length: items.length,
-      list: items,
+    setListStore((s) => {
+      Object.assign(s, flags);
+      s.name = displayName;
+      s.id = collection;
+      s.length = items.length;
+      s.list = items;
     });
     return;
   }
 
   let ids = getCollection(decodeURI(collection));
   if (ids.length === 0) {
-    setStore("snackbar", "No items found");
-    setListStore({ list: [], length: 0, name: collection });
+    setStore((s) => {
+      s.snackbar = "No items found";
+    });
+    setListStore((s) => {
+      s.list = [];
+      s.length = 0;
+      s.name = collection;
+    });
     return;
   }
 
@@ -643,56 +672,71 @@ function getLocalCollection(collection: string) {
 
   const usePagination = sortedIds.length > 10;
 
-  setListStore({
-    name: collection,
-    length: sortedIds.length,
+  setListStore((s) => {
+    s.name = collection;
+    s.length = sortedIds.length;
   });
 
   if (usePagination) {
     let loadedCount = 20;
-    setListStore(
-      "list",
-      toCollectionItems(sortedIds.slice(0, loadedCount), tracks, collection),
-    );
+    setListStore((s) => {
+      s.list = toCollectionItems(
+        sortedIds.slice(0, loadedCount),
+        tracks,
+        collection,
+      );
+    });
 
     const observerCallback = () => {
       if (loadedCount >= sortedIds.length) return 0;
       const nextBatch = sortedIds.slice(loadedCount, loadedCount + 20);
       loadedCount += 20;
 
-      setListStore("list", (l) => [
-        ...l,
-        ...toCollectionItems(nextBatch, tracks, collection),
-      ]);
+      setListStore((s) => {
+        s.list.push(...toCollectionItems(nextBatch, tracks, collection));
+      });
       return sortedIds.length - loadedCount;
     };
 
     setTimeout(() => setObserver(observerCallback), 100);
   } else {
-    setListStore("list", toCollectionItems(sortedIds, tracks, collection));
+    setListStore((s) => {
+      s.list = toCollectionItems(sortedIds, tracks, collection);
+    });
   }
 
-  setListStore("id", decodeURI(collection));
+  setListStore((s) => {
+    s.id = decodeURI(collection);
+  });
 }
 
 async function getSharedCollection(id: string) {
-  setListStore("isLoading", true);
+  setListStore((s) => {
+    s.isLoading = true;
+  });
   const data = await fetch(`${location.origin}/ss/${id}`)
     .then((res) => res.json())
     .catch(() => "");
 
   if (data) {
     if (Array.isArray(data)) {
-      setListStore("list", data);
+      setListStore((s) => {
+        s.list = data;
+      });
     } else if (typeof data === "object" && data.tracks) {
-      setListStore({
-        name: data.collection || "Shared Collection",
-        list: data.tracks,
+      setListStore((s) => {
+        s.name = data.collection || "Shared Collection";
+        s.list = data.tracks;
       });
     }
-  } else setStore("snackbar", `Collection does not exist`);
+  } else
+    setStore((s) => {
+      s.snackbar = `Collection does not exist`;
+    });
 
-  setListStore("isLoading", false);
+  setListStore((s) => {
+    s.isLoading = false;
+  });
 }
 
 export function cleanseLibraryData() {

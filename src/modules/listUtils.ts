@@ -10,11 +10,15 @@ export function importList() {
   createCollection(listTitle);
   addToCollection(listTitle, list);
 
-  setStore("snackbar", t("list_imported", listTitle));
+  setStore((s) => {
+    s.snackbar = t("list_imported", listTitle);
+  });
 }
 
 export function shareCollection(data: TrackItem[]) {
-  setListStore("isLoading", true);
+  setListStore((s) => {
+    s.isLoading = true;
+  });
 
   const payload = {
     collection: listStore.name,
@@ -35,10 +39,18 @@ export function shareCollection(data: TrackItem[]) {
       const blob = new Blob([shareUrl], { type });
       const link = [new ClipboardItem({ [type]: blob })];
       navigator.clipboard.write(link);
-      setStore("snackbar", "Collection link copied to clipboard!");
+      setStore((s) => {
+        s.snackbar = "Collection link copied to clipboard!";
+      });
     })
     .catch(() => {
-      setStore("snackbar", "Failed to share collection.");
+      setStore((s) => {
+        s.snackbar = "Failed to share collection.";
+      });
     })
-    .finally(() => setListStore("isLoading", false));
+    .finally(() =>
+      setListStore((s) => {
+        s.isLoading = false;
+      }),
+    );
 }

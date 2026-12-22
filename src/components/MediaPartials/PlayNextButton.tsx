@@ -6,7 +6,7 @@ export default function PlayNextButton() {
       aria-label={t("player_play_next")}
       class="ri-skip-forward-fill"
       id="playNextButton"
-      onclick={playNext}
+      onClick={playNext}
     ></button>
   );
 }

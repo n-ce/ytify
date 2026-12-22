@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import { getLists } from "@modules/library";
 import StreamItem from "@components/StreamItem";
 import Carousel from "@components/Carousel";
@@ -25,9 +25,9 @@ export default function () {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (channels.length > 0 && subfeed().length === 0) {
-      updateSubfeed();
+      void updateSubfeed();
     }
   });
 

@@ -171,7 +171,10 @@ export async function runSync(
   isSyncing = true;
 
   const MAX_RETRIES = 3;
-  if (retryCount === 0) setStore("syncState", "syncing");
+  if (retryCount === 0)
+    setStore((s) => {
+      s.syncState = "syncing";
+    });
 
   try {
     const isInitialSync = lsGet("dbsync_account") !== userId;
@@ -198,7 +201,9 @@ export async function runSync(
       lsSet("dbsync_account", userId);
       lsRemove("dbsync_dirty_tracks");
       lsRemove("dbsync_dirty_collections");
-      setStore("syncState", "synced");
+      setStore((s) => {
+        s.syncState = "synced";
+      });
       lastSyncTime = Date.now();
       return { success: true, message: t("sync_initial_complete") };
     }
@@ -279,7 +284,9 @@ export async function runSync(
       deltaPayload.deletedTrackIds.length === 0 &&
       deltaPayload.deletedCollectionNames.length === 0
     ) {
-      setStore("syncState", "synced");
+      setStore((s) => {
+        s.syncState = "synced";
+      });
       lastSyncTime = Date.now();
       return { success: true, message: t("sync_up_to_date") };
     }
@@ -306,7 +313,9 @@ export async function runSync(
 
     clearDirtyTracks(currentDirtyTracks);
     clearDeletedCollections(currentDirtyCollections.deleted);
-    setStore("syncState", "synced");
+    setStore((s) => {
+      s.syncState = "synced";
+    });
     lastSyncTime = Date.now();
 
     return { success: true, message: t("sync_changes_synced") };
@@ -314,7 +323,9 @@ export async function runSync(
     console.error("Sync failure:", error);
     lastSyncTime = Date.now();
     const message = error instanceof Error ? error.message : String(error);
-    setStore("syncState", "error");
+    setStore((s) => {
+      s.syncState = "error";
+    });
     return { success: false, message: `${t("sync_failed")} ${message}` };
   } finally {
     isSyncing = false;

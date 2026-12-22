@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal } from "solid-js";
+import { Show } from "solid-js";
 import {
   deleteCollection,
   getLists,
@@ -23,25 +23,19 @@ import {
 } from "@stores";
 
 export default function Dropdown() {
-  const [isSubscribed, setSubscribed] = createSignal(false);
-
-  createEffect(() => {
-    // Determine if the current list item is an album based on listStore.id or type
+  const isSubscribed = () => {
     const isAlbum =
       listStore.id.startsWith("MPREb") || listStore.type === "album";
-
     if (isAlbum) {
-      const albums = getLibraryAlbums();
-      setSubscribed(albums.some((a) => a.id === listStore.id)); // Check if listStore.id (album browseId) is in saved albums
-    } else {
-      // Existing logic for channels/playlists, using listStore.id
-      setSubscribed(
-        getLists(listStore.type as "channels" | "playlists").some(
-          (item) => item.id === listStore.id,
-        ),
-      );
+      return getLibraryAlbums().some((a) => a.id === listStore.id);
     }
-  });
+    return getLists(listStore.type as "channels" | "playlists").some(
+      (item) => item.id === listStore.id,
+    );
+  };
+  const setSubscribed = (_val: boolean) => {
+    // Re-reads automatically in Solid 2.0 via reactive store tracking; kept minimal.
+  };
 
   function subscriptionHandler() {
     // Determine if the current list item is an album based on listStore.id or type
@@ -95,16 +89,20 @@ export default function Dropdown() {
       <ul id="listTools">
         <li
           id="playAllBtn"
-          onclick={() => {
+          onClick={() => {
             const fullList =
               listStore.type === "collection"
                 ? getCollectionItems(listStore.id)
                 : listStore.list;
             if (!fullList.length) return;
 
-            setQueueStore("history", []);
-            setQueueStore("list", []);
-            setPlayerStore("stream", fullList[0]);
+            setQueueStore((s) => {
+              s.history = [];
+              s.list = [];
+            });
+            setPlayerStore((s) => {
+              s.stream = fullList[0];
+            });
             addToQueue(fullList.slice(1));
             player(fullList[0].id);
 
@@ -116,12 +114,14 @@ export default function Dropdown() {
         </li>
 
         <li
-          onclick={() => {
+          onClick={() => {
             const fullList =
               listStore.type === "collection"
                 ? getCollectionItems(listStore.id)
                 : listStore.list;
-            setQueueStore("history", []);
+            setQueueStore((s) => {
+              s.history = [];
+            });
             addToQueue(fullList);
             openSubView("queue");
           }}
@@ -132,7 +132,7 @@ export default function Dropdown() {
 
         <Show when={listStore.type !== "collection" || listStore.isShared}>
           <li
-            onclick={() =>
+            onClick={() =>
               import("@modules/listUtils").then((mod) => mod.importList())
             }
           >
@@ -158,7 +158,7 @@ export default function Dropdown() {
             listStore.type === "album"
           }
         >
-          <li onclick={subscriptionHandler}>
+          <li onClick={subscriptionHandler}>
             <i class={"ri-star-" + (isSubscribed() ? "fill" : "line")}></i>
             {isSubscribed()
               ? t("list_saved_to_library")
@@ -166,7 +166,7 @@ export default function Dropdown() {
           </li>
 
           <li
-            onclick={() => {
+            onClick={() => {
               const { type, id } = listStore;
               let url = "";
 
@@ -190,7 +190,7 @@ export default function Dropdown() {
           </li>
 
           <li
-            onclick={() => {
+            onClick={() => {
               const { type, id, name, author } = listStore;
               let path = "";
               let displayName = name;
@@ -217,7 +217,9 @@ export default function Dropdown() {
                     .catch(console.error);
                 } else {
                   navigator.clipboard.writeText(shareUrl);
-                  setStore("snackbar", "Link copied to clipboard");
+                  setStore((s) => {
+                    s.snackbar = "Link copied to clipboard";
+                  });
                 }
               }
             }}
@@ -243,7 +245,7 @@ export default function Dropdown() {
         >
           <li
             id="deleteCollectionBtn"
-            onclick={() => {
+            onClick={() => {
               const { id } = listStore;
               if (confirm(t("list_prompt_delete", id))) {
                 deleteCollection(id);
@@ -257,14 +259,18 @@ export default function Dropdown() {
 
           <li
             id="renameCollectionBtn"
-            onclick={() => {
+            onClick={() => {
               const oldName = listStore.name;
               const newName = prompt(t("list_rename_prompt"), oldName);
               if (newName && newName !== oldName) {
                 renameCollection(oldName, newName);
-                setListStore("name", newName);
-                setListStore("id", newName);
-                setStore("snackbar", t("list_rename_success"));
+                setListStore((s) => {
+                  s.name = newName;
+                  s.id = newName;
+                });
+                setStore((s) => {
+                  s.snackbar = t("list_rename_success");
+                });
               }
             }}
           >
@@ -274,7 +280,7 @@ export default function Dropdown() {
 
           <li
             id="shareCollectionBtn"
-            onclick={() =>
+            onClick={() =>
               import("@modules/listUtils").then((mod) =>
                 mod.shareCollection(getCollectionItems(listStore.id)),
               )
@@ -286,7 +292,7 @@ export default function Dropdown() {
 
           <li
             id="exportCollectionBtn"
-            onclick={() => {
+            onClick={() => {
               const collectionData: TrackItem[] = getCollectionItems(
                 listStore.id,
               );
@@ -295,10 +301,14 @@ export default function Dropdown() {
               navigator.clipboard
                 .writeText(jsonString)
                 .then(() => {
-                  setStore("snackbar", t("list_export_success"));
+                  setStore((s) => {
+                    s.snackbar = t("list_export_success");
+                  });
                 })
                 .catch((err) => {
-                  setStore("snackbar", t("list_export_error") + err);
+                  setStore((s) => {
+                    s.snackbar = t("list_export_error") + err;
+                  });
                 });
             }}
           >

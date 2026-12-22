@@ -16,10 +16,12 @@ export default function () {
   return (
     <div
       class="miniplayer"
-      onclick={(e) => {
+      onClick={(e) => {
         const target = e.target as HTMLElement;
         if (!target.closest("button")) {
-          setNavStore("player", "state", true);
+          setNavStore((s) => {
+            s.player.state = true;
+          });
           requestAnimationFrame(() => {
             const leftPanel = document.querySelector(".left-panel");
             leftPanel?.scrollIntoView({ behavior: "smooth" });

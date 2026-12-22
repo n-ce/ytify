@@ -109,7 +109,9 @@ export async function runMetadataFixer(): Promise<void> {
   // Step 3: Persist updates and signal reactive stores
   if (localFixed > 0 || backendFixed > 0) {
     saveTracksMap(tracksMap);
-    setStore("libraryUpdated", (c) => (c || 0) + 1);
+    setStore((s) => {
+      s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+    });
     syncLibrary("schedule");
     console.log(
       `[metadataFixer] Repaired ${localFixed} tracks locally and ${backendFixed} tracks via backend.`,

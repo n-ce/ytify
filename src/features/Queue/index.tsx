@@ -1,4 +1,4 @@
-import { onMount, Show } from "solid-js";
+import { onSettled, Show } from "solid-js";
 import "./Queue.css";
 import {
   queueStore,
@@ -14,8 +14,10 @@ import HeaderNav from "@components/HeaderNav";
 export default function () {
   let queueSection!: HTMLDivElement;
 
-  onMount(() => {
-    setNavStore("queue", "ref", queueSection);
+  onSettled(() => {
+    setNavStore((s) => {
+      s.queue.ref = queueSection;
+    });
     queueSection.scrollIntoView();
   });
 
@@ -28,7 +30,7 @@ export default function () {
       <header class="sticky-bar">
         <HeaderNav
           title={
-            <p onclick={scrollToTop} style={{ cursor: "pointer" }}>
+            <p onClick={scrollToTop} style={{ cursor: "pointer" }}>
               {queueStore.list.length === 0
                 ? t("nav_queue")
                 : totalQueueDuration(queueStore.list)}
@@ -38,7 +40,7 @@ export default function () {
             <Show when={queueStore.list.length > 0}>
               <span
                 class="header-nav-badge queue-duration-badge"
-                onclick={scrollToTop}
+                onClick={scrollToTop}
                 style={{ cursor: "pointer" }}
               >
                 {totalQueueDuration(queueStore.list)}
@@ -50,26 +52,30 @@ export default function () {
           <i
             class="ri-shuffle-line"
             aria-label={t("queue_shuffle")}
-            onclick={() => {
-              setQueueStore("list", (list) => {
-                const shuffled = [...list];
+            onClick={() => {
+              setQueueStore((s) => {
+                const shuffled = [...s.list];
                 for (let i = shuffled.length - 1; i > 0; i--) {
                   const j = Math.floor(Math.random() * (i + 1));
                   [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
                 }
-                return shuffled;
+                s.list = shuffled;
               });
             }}
           ></i>
 
           <i
-            class="ri-indeterminate-circle-line"
-            classList={{
-              on: queueStore.removeMode,
-            }}
+            class={[
+              "ri-indeterminate-circle-line",
+              {
+                on: queueStore.removeMode,
+              },
+            ]}
             aria-label={t("queue_remove_mode")}
-            onclick={() => {
-              setQueueStore("removeMode", !queueStore.removeMode);
+            onClick={() => {
+              setQueueStore((s) => {
+                s.removeMode = !s.removeMode;
+              });
             }}
           ></i>
         </div>

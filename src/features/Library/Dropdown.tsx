@@ -4,7 +4,7 @@ import { clearOpusCache } from "@modules/audioCache";
 import { setStore, t } from "@stores";
 import { downloadJSON, lsGetJSON, lsKeys, lsRemove, lsSetJSON } from "@utils";
 import { createSignal, lazy, Show } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import ConfigureModal from "./ConfigureModal";
 
 const Login = lazy(() => import("@components/Login"));
@@ -27,12 +27,16 @@ export default function Dropdown() {
           lsSetJSON("library_" + key, importedData[key]);
         }
       }
-      setStore("snackbar", t("library_imported")); // Reusing existing translation key
+      setStore((s) => {
+        s.snackbar = t("library_imported"); // Reusing existing translation key
+      });
       location.reload();
     } else {
       // Assume V1 library
       lsSetJSON("library", importedData);
-      setStore("snackbar", t("library_migration_v1_v2"));
+      setStore((s) => {
+        s.snackbar = t("library_migration_v1_v2");
+      });
       location.reload(); // Trigger migration
     }
   }
@@ -79,28 +83,28 @@ export default function Dropdown() {
         </summary>
         <ul>
           <li
-            onclick={() => {
+            onClick={() => {
               detailsRef?.removeAttribute("open");
               setShowConfigure(true);
             }}
           >
             <i class="ri-archive-stack-line"></i>&nbsp;{t("library_configure")}
           </li>
-          <li onclick={() => document.getElementById("upload_ytify")?.click()}>
+          <li onClick={() => document.getElementById("upload_ytify")?.click()}>
             <label>
               <i class="ri-import-line"></i>&nbsp;{t("library_import")}
             </label>
-            <input type="file" id="upload_ytify" onchange={importLibrary} />
+            <input type="file" id="upload_ytify" onChange={importLibrary} />
           </li>
-          <li id="exportBtn" onclick={exportLibrary}>
+          <li id="exportBtn" onClick={exportLibrary}>
             <i class="ri-export-line"></i>&nbsp;{t("library_export")}
           </li>
-          <li id="cleanLibraryBtn" onclick={() => cleanLibrary()}>
+          <li id="cleanLibraryBtn" onClick={() => cleanLibrary()}>
             <i class="ri-delete-bin-2-line"></i>&nbsp;{t("library_clean")}
           </li>
 
           <li
-            onclick={() => document.getElementById("upload_songshift")?.click()}
+            onClick={() => document.getElementById("upload_songshift")?.click()}
           >
             <label>
               <i class="ri-refresh-line"></i>&nbsp;Import Playlists from
@@ -109,7 +113,7 @@ export default function Dropdown() {
             <input
               type="file"
               id="upload_songshift"
-              onchange={async (e) =>
+              onChange={async (e) =>
                 (await import("@modules/importSongshiftStreams")).default(
                   e.target.files![0],
                 )
@@ -119,7 +123,7 @@ export default function Dropdown() {
 
           <li
             id="importYTPlaylistBtn"
-            onclick={async () => {
+            onClick={async () => {
               detailsRef?.removeAttribute("open");
               (await import("@modules/importYouTubePlaylist")).default();
             }}
@@ -132,7 +136,7 @@ export default function Dropdown() {
             when={config.dbsync}
             fallback={
               <li
-                onclick={() => {
+                onClick={() => {
                   render(() => <Login />, document.body);
                 }}
               >
@@ -141,7 +145,7 @@ export default function Dropdown() {
             }
           >
             <li
-              onclick={async () => {
+              onClick={async () => {
                 const { cleanupSyncState } = await import("@modules/cloudSync");
                 cleanupSyncState();
                 setConfig("dbsync", "");

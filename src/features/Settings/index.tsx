@@ -1,4 +1,4 @@
-import { onMount, createEffect, For, createSignal, Show } from "solid-js";
+import { onSettled, createEffect, For, createSignal, Show } from "solid-js";
 import "./Settings.css";
 import { setNavStore, t, setStore, updateLang, closeSubView } from "@stores";
 import { Selector } from "@components/Selector.tsx";
@@ -25,33 +25,40 @@ export default function () {
   let settingsSection!: HTMLDivElement;
   const isPWA = matchMedia("(display-mode: standalone)").matches;
 
-  onMount(() => {
-    setNavStore("settings", "ref", settingsSection);
+  onSettled(() => {
+    setNavStore((s) => {
+      s.settings.ref = settingsSection;
+    });
     settingsSection.scrollIntoView();
   });
 
-  createEffect(updateLang);
+  createEffect(
+    () => undefined,
+    () => {
+      void updateLang();
+    },
+  );
 
   const Toggle = (props: {
     name: string;
     checked: boolean;
-    onclick: (e: MouseEvent) => void;
+    onClick: (e: MouseEvent) => void;
   }) => {
     const [checked, setChecked] = createSignal(props.checked);
 
     return (
       <span
         role="checkbox"
-        aria-checked={checked()}
+        aria-checked={checked() ? "true" : "false"}
         tabindex="0"
-        onclick={(e) => {
-          props.onclick(e);
+        onClick={(e) => {
+          props.onClick(e);
           setChecked(props.checked);
         }}
-        onkeydown={(e) => {
+        onKeyDown={(e) => {
           if (e.key === " " || e.key === "Enter") {
             e.preventDefault();
-            props.onclick(e as unknown as MouseEvent);
+            props.onClick(e as unknown as MouseEvent);
             setChecked(!props.checked);
           }
         }}
@@ -69,7 +76,7 @@ export default function () {
         <i
           aria-label={t("close")}
           class="ri-close-large-line"
-          onclick={closeSubView}
+          onClick={closeSubView}
         ></i>
         <Dropdown />
       </header>
@@ -78,10 +85,12 @@ export default function () {
         <Selector
           label="settings_language"
           id="languageSelector"
-          onchange={(e) => {
+          onChange={(e) => {
             setConfig("language", e.target.value);
-            setStore("locale", e.target.value);
-            setStore("snackbar", t("settings_reload"));
+            setStore((s) => {
+              s.locale = e.target.value;
+              s.snackbar = t("settings_reload");
+            });
           }}
           value={document.documentElement.lang}
         >
@@ -100,7 +109,7 @@ export default function () {
           <Selector
             id="shareAction"
             label="settings_pwa_share_action"
-            onchange={(e) => {
+            onChange={(e) => {
               setConfig("shareAction", e.target.value as "play" | "watch");
             }}
             value={config.shareAction}
@@ -114,7 +123,7 @@ export default function () {
         <Selector
           label="settings_audio_quality"
           id="qualityPreference"
-          onchange={async (e) => {
+          onChange={async (e) => {
             setConfig(
               "quality",
               e.target.value as "worst" | "low" | "medium" | "high",
@@ -132,7 +141,7 @@ export default function () {
         <Toggle
           name="settings_stable_volume"
           checked={Boolean(config.stableVolume)}
-          onclick={() => {
+          onClick={() => {
             setConfig("stableVolume", !config.stableVolume);
             quickSwitch();
           }}
@@ -141,7 +150,7 @@ export default function () {
         <Toggle
           name="settings_watchmode"
           checked={Boolean(config.watchMode)}
-          onclick={() => {
+          onClick={() => {
             setConfig("watchMode", config.watchMode ? "" : "144p");
           }}
         />
@@ -149,7 +158,7 @@ export default function () {
         <Toggle
           name="settings_sponsorblock"
           checked={Boolean(config.sponsorblock)}
-          onclick={() => {
+          onClick={() => {
             setConfig("sponsorblock", !config.sponsorblock);
           }}
         />
@@ -158,7 +167,7 @@ export default function () {
         <Toggle
           name="settings_store_history"
           checked={config.history}
-          onclick={() => {
+          onClick={() => {
             let configVal = !config.history;
             if (!configVal) {
               const db = getCollection("history") || [];
@@ -176,7 +185,7 @@ export default function () {
         <Selector
           label="settings_caching_mode"
           id="cachingModeSelector"
-          onchange={(e) => setCachingMode(e.target.value as CachingMode)}
+          onChange={(e) => setCachingMode(e.target.value as CachingMode)}
           value={cachingMode()}
         >
           <option value="auto">{t("settings_caching_mode_auto")}</option>
@@ -190,7 +199,7 @@ export default function () {
         <Toggle
           name="settings_link_capturing"
           checked={config.searchBarLinkCapture}
-          onclick={() => {
+          onClick={() => {
             setConfig("searchBarLinkCapture", !config.searchBarLinkCapture);
           }}
         />
@@ -198,16 +207,18 @@ export default function () {
         <Toggle
           name="settings_display_suggestions"
           checked={config.searchSuggestions}
-          onclick={() => {
+          onClick={() => {
             setConfig("searchSuggestions", !config.searchSuggestions);
-            setStore("snackbar", t("settings_reload"));
+            setStore((s) => {
+              s.snackbar = t("settings_reload");
+            });
           }}
         />
 
         <Toggle
           name="settings_save_recent_searches"
           checked={config.saveRecentSearches}
-          onclick={() => {
+          onClick={() => {
             setConfig("saveRecentSearches", !config.saveRecentSearches);
           }}
         />
@@ -216,16 +227,18 @@ export default function () {
         <Toggle
           name="settings_load_images"
           checked={config.loadImage}
-          onclick={() => {
+          onClick={() => {
             setConfig("loadImage", !config.loadImage);
-            setStore("snackbar", t("settings_reload"));
+            setStore((s) => {
+              s.snackbar = t("settings_reload");
+            });
           }}
         />
 
         <Selector
           label="settings_player_background"
           id="playerBackgroundSelector"
-          onchange={(e) =>
+          onChange={(e) =>
             setPlayerBackground(e.target.value as PlayerBackground)
           }
           value={playerBackground()}
@@ -239,7 +252,7 @@ export default function () {
 
         <Selector
           label="settings_panel_ratio"
-          onchange={(e) => {
+          onChange={(e) => {
             const val = e.target.value as PanelRatio;
             applyPanelRatio(val);
             setConfig("panelRatio", val);
@@ -257,7 +270,7 @@ export default function () {
         <Selector
           label="settings_theming_scheme"
           id="themeSelector"
-          onchange={(e) => {
+          onChange={(e) => {
             themer();
             setConfig("theme", e.target.value as "auto" | "light" | "dark");
           }}

@@ -26,8 +26,8 @@ export default function () {
       <button
         class="guideTrigger"
         type="button"
-        aria-expanded={showGuide()}
-        onclick={() => setShowGuide(!showGuide())}
+        aria-expanded={showGuide() ? "true" : "false"}
+        onClick={() => setShowGuide(!showGuide())}
       >
         {t("about_learn_more")}
       </button>
@@ -81,6 +81,7 @@ export default function () {
         </a>
       </span>
       <br />
+      <small>{Build}</small>
     </div>
   );
 }

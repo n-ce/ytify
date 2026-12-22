@@ -7,7 +7,6 @@ export default function (props: { onQueryChange?: (query: string) => void }) {
   let searchBar!: HTMLInputElement;
   const [searchText, setSearchText] = createSignal("");
   const [debouncedSearchText, setDebouncedSearchText] = createSignal("");
-  const [isTruncated, setIsTruncated] = createSignal(false);
   const [searchFn, setSearchFn] = createSignal<
     | ((
         searchTerm: string,
@@ -40,13 +39,13 @@ export default function (props: { onQueryChange?: (query: string) => void }) {
 
   onCleanup(() => clearTimeout(debounceTimer));
 
-  const searchResults = createMemo(() => {
+  const searchData = createMemo(() => {
     const finder = searchFn();
-    if (!finder) return [];
-    const { results, isTruncated } = finder(debouncedSearchText(), tracksMap());
-    setIsTruncated(isTruncated);
-    return results;
+    if (!finder) return { results: [] as TrackItem[], isTruncated: false };
+    return finder(debouncedSearchText(), tracksMap());
   });
+  const searchResults = () => searchData().results;
+  const isTruncated = () => searchData().isTruncated;
 
   return (
     <>

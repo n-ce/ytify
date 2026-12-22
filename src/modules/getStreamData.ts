@@ -7,7 +7,7 @@ const instances = shuffle([
   "https://yt.chocolatemoo53.com",
   "https://invi.susurrando.com",
   "https://eu.yt.chocolatemoo53.com",
-  "https://invidious.darkness.services"
+  "https://invidious.darkness.services",
 ]);
 
 export default async function (
@@ -99,7 +99,9 @@ export default async function (
 
   if (data) {
     streamCache.set(id, data);
-    setPlayerStore("proxy", data.proxy || "");
+    setPlayerStore((s) => {
+      s.proxy = data.proxy || "";
+    });
     return data;
   }
 

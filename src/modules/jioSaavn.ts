@@ -4,7 +4,9 @@ import { player, applyMetadata } from "@modules/playback";
 import { stripTopic } from "@utils";
 
 export default function () {
-  setPlayerStore("status", "Loading music information...");
+  setPlayerStore((s) => {
+    s.status = "Loading music information...";
+  });
 
   const { stream, audio } = playerStore;
   const { author, id, title } = stream;
@@ -34,7 +36,9 @@ export default function () {
         }[config.quality] || "320";
       const fullDownloadUrl = `${baseUrl}${trimmedDownloadUrl}_${desiredBitrateSuffix || "96"}.mp4`;
 
-      setPlayerStore("data", { ...stream, downloadUrl: fullDownloadUrl });
+      setPlayerStore((s) => {
+        s.data = { ...stream, downloadUrl: fullDownloadUrl };
+      });
 
       applyMetadata(stream);
 
@@ -45,11 +49,12 @@ export default function () {
       }
     })
     .catch((e) => {
-      setPlayerStore(
-        "status",
-        e.message || e.error || "JioSaavn Playback Failure",
-      );
-      setStore("useSaavn", false);
+      setPlayerStore((s) => {
+        s.status = e.message || e.error || "JioSaavn Playback Failure";
+      });
+      setStore((s) => {
+        s.useSaavn = false;
+      });
       player(id);
     });
 }

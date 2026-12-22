@@ -11,12 +11,12 @@ export default function () {
   return (
     <select
       class="searchFilters"
-      onchange={(e) => {
+      onChange={(e) => {
         const { value } = e.target;
         searchStore.observer.disconnect();
-        setSearchStore({
-          page: 1,
-          results: [],
+        setSearchStore((s) => {
+          s.page = 1;
+          s.results = [];
         });
         setConfig("searchFilter", value);
         updateParam("f", value);

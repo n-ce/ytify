@@ -10,7 +10,7 @@ export default function HeaderActions() {
         <Show when={config.dbsync}>
           <i
             id="syncNow"
-            classList={{
+            class={{
               "ri-cloud-fill": store.syncState === "synced",
               "ri-loader-3-line loading-spinner": store.syncState === "syncing",
               "ri-cloud-off-fill":
@@ -24,7 +24,7 @@ export default function HeaderActions() {
                   ? "Import from Cloud"
                   : "Syncing"
             }
-            onclick={() => {
+            onClick={() => {
               import("@modules/cloudSync").then(({ runSync }) => {
                 runSync(config.dbsync);
               });
@@ -35,7 +35,7 @@ export default function HeaderActions() {
           <i
             class="ri-settings-line"
             aria-label={t("nav_settings")}
-            onclick={() => openSubView("settings")}
+            onClick={() => openSubView("settings")}
           ></i>
         </Show>
       </div>

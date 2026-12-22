@@ -13,7 +13,9 @@ export default function () {
         setItems={(items: TrackItem[]) => {
           let newList = items;
           if (config.authorGrouping) newList = groupQueueByAuthor(newList);
-          setQueueStore("list", newList);
+          setQueueStore((s) => {
+            s.list = newList;
+          });
         }}
         idField="id"
         animation={150}

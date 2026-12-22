@@ -3,7 +3,9 @@ import { addToCollection } from "@modules/library";
 import { setStore } from "@stores";
 
 export default function (ids: string[]): Promise<void> {
-  setStore("snackbar", "Processing pasted links..."); // Notify user of process start
+  setStore((s) => {
+    s.snackbar = "Processing pasted links..."; // Notify user of process start
+  });
   const collectionItems: TrackItem[] = [];
 
   const processId = async (id: string): Promise<void> => {
@@ -36,12 +38,13 @@ export default function (ids: string[]): Promise<void> {
         window.prompt("Enter collection name:", "Pasted Streams") ||
         "Pasted Streams";
       addToCollection(collectionName, collectionItems);
-      setStore(
-        "snackbar",
-        `Added ${collectionItems.length} items to ${collectionName}`,
-      );
+      setStore((s) => {
+        s.snackbar = `Added ${collectionItems.length} items to ${collectionName}`;
+      });
     } else {
-      setStore("snackbar", "No valid items to add to collection.");
+      setStore((s) => {
+        s.snackbar = "No valid items to add to collection.";
+      });
     }
   });
 }

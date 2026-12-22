@@ -25,7 +25,10 @@ export function proxyHandler(url: string, prefetch?: boolean) {
   const isVideo = Boolean(document.querySelector("video"));
   const useProxy = isTopicAuthor(playerStore.stream.author) && !isVideo;
 
-  if (!prefetch) setPlayerStore("status", t("player_audiostreams_insert"));
+  if (!prefetch)
+    setPlayerStore((s) => {
+      s.status = t("player_audiostreams_insert");
+    });
 
   const link = new URL(url);
   const origin = link.origin;
@@ -42,7 +45,9 @@ export async function quickSwitch() {
   if (playbackState === "playing") audio.pause();
   const timeOfSwitch = audio.currentTime;
   await player(stream.id);
-  setPlayerStore("currentTime", timeOfSwitch);
+  setPlayerStore((s) => {
+    s.currentTime = timeOfSwitch;
+  });
   audio.play();
 }
 
@@ -89,7 +94,9 @@ function handleXtags(audioStreams: AudioStream[]) {
 }
 
 export async function applyMetadata(data: TrackItem) {
-  setPlayerStore("stream", data);
+  setPlayerStore((s) => {
+    s.stream = data;
+  });
 
   let music = false;
   let authorText = stripTopic(playerStore.stream.author);
@@ -97,10 +104,14 @@ export async function applyMetadata(data: TrackItem) {
     music = true;
   }
 
-  setPlayerStore("isMusic", music);
+  setPlayerStore((s) => {
+    s.isMusic = music;
+  });
 
   if (music && playerStore.saveProgress) {
-    setPlayerStore("saveProgress", false);
+    setPlayerStore((s) => {
+      s.saveProgress = false;
+    });
     updateParam("t");
     updateParam("s");
   }
@@ -123,7 +134,9 @@ export async function applyMetadata(data: TrackItem) {
   } catch {}
 
   if (config.loadImage) {
-    setPlayerStore("mediaArtwork", img);
+    setPlayerStore((s) => {
+      s.mediaArtwork = img;
+    });
     metadataObj.artwork = [
       { src: img, sizes: "96x96" },
       { src: img, sizes: "128x128" },
@@ -156,7 +169,9 @@ export async function applyMetadata(data: TrackItem) {
           tracks[data.id].authorId = fixed.authorId;
           tracks[data.id].modified = Date.now();
           saveTracksMap(tracks);
-          setStore("libraryUpdated", (c) => (c || 0) + 1);
+          setStore((s) => {
+            s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+          });
         }
       }
     });
@@ -167,13 +182,18 @@ async function applyAudioStreams(
   audioStreams: AudioStream[],
   prefetchNode?: HTMLAudioElement,
 ) {
-  if (!prefetchNode) setPlayerStore("status", t("player_audiostreams_setup"));
+  if (!prefetchNode)
+    setPlayerStore((s) => {
+      s.status = t("player_audiostreams_setup");
+    });
 
   const noOfBitrates = audioStreams.length;
 
   if (!noOfBitrates) {
-    setPlayerStore("status", t("player_audiostreams_null"));
-    setPlayerStore("playbackState", "none");
+    setPlayerStore((s) => {
+      s.status = t("player_audiostreams_null");
+      s.playbackState = "none";
+    });
     return;
   }
 
@@ -214,9 +234,9 @@ export async function player(id?: string) {
 
         delete playerStore.audio.dataset.retried;
         playerStore.audio.src = cachedUrl;
-        setPlayerStore({
-          playbackState: "playing",
-          status: "",
+        setPlayerStore((s) => {
+          s.playbackState = "playing";
+          s.status = "";
         });
         playerStore.audio.play().catch(() => {});
         return;
@@ -228,13 +248,16 @@ export async function player(id?: string) {
       );
     }
 
-    setPlayerStore({
-      playbackState: "loading",
-      status: "Loading Audio...",
+    setPlayerStore((s) => {
+      s.playbackState = "loading";
+      s.status = "Loading Audio...";
     });
   }
 
-  if (!store.useSaavn) setStore("useSaavn", true);
+  if (!store.useSaavn)
+    setStore((s) => {
+      s.useSaavn = true;
+    });
   else if (isTopicAuthor(playerStore.stream.author) && !streamCache.get(id))
     return import("../modules/jioSaavn").then((mod) => mod.default());
 
@@ -244,17 +267,21 @@ export async function player(id?: string) {
   const data = await getStreamData(id, playerAbortController.signal);
 
   if (data && "adaptiveFormats" in data)
-    setPlayerStore({
-      data,
-      fullDuration: data.lengthSeconds,
+    setPlayerStore((s) => {
+      s.data = data;
+      s.fullDuration = data.lengthSeconds;
     });
   else {
     const errorData = data as Record<"error" | "message", string>;
-    setPlayerStore({
-      playbackState: "none",
-      status: errorData.message || errorData.error || "Loading Audio Failed",
+    const status =
+      errorData.message || errorData.error || "Loading Audio Failed";
+    setPlayerStore((s) => {
+      s.playbackState = "none";
+      s.status = status;
     });
-    setStore("snackbar", playerStore.status);
+    setStore((s) => {
+      s.snackbar = status;
+    });
     return;
   }
 
