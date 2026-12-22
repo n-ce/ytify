@@ -115,6 +115,9 @@ export default async function () {
   }
 
   await initTrackStore();
+  setStore((s) => {
+    s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+  });
   seedReservedCollections();
   cleanseLibraryData();
 

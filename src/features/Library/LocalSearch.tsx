@@ -28,6 +28,7 @@ export default function (props: { onQueryChange?: (query: string) => void }) {
 
   let debounceTimer: NodeJS.Timeout;
   const handleInput = () => {
+    void loadFinder();
     const value = searchBar.value;
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
