@@ -1,11 +1,11 @@
 import {
+  store,
+  setStore,
   getSearchResults,
-  searchStore,
-  setSearchStore,
   updateParam,
   t,
+  setConfig,
 } from "@stores";
-import { config, setConfig } from "@config";
 
 export default function () {
   return (
@@ -13,17 +13,17 @@ export default function () {
       class="searchFilters"
       onChange={(e) => {
         const { value } = e.target;
-        searchStore.observer.disconnect();
-        setSearchStore((s) => {
-          s.page = 1;
-          s.results = [];
+        store.search.observer.disconnect();
+        setStore((s) => {
+          s.search.page = 1;
+          s.search.results = [];
         });
         setConfig("searchFilter", value);
         updateParam("f", value);
 
         getSearchResults();
       }}
-      value={config.searchFilter}
+      value={store.config.searchFilter}
     >
       <option value="all">{t("search_filter_all")}</option>
       <option value="song">{t("search_filter_music_songs")}</option>

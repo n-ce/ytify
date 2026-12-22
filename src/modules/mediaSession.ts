@@ -1,4 +1,4 @@
-import { playerStore, playNext, playPrev, queueStore } from "@stores";
+import { store, playNext, playPrev } from "@stores";
 
 export function initMediaSession() {
   if (!("mediaSession" in navigator)) return;
@@ -6,49 +6,49 @@ export function initMediaSession() {
   const msn = navigator.mediaSession;
 
   msn.setActionHandler("play", () => {
-    playerStore.audio.play();
+    store.player.audio.play();
   });
 
   msn.setActionHandler("pause", () => {
-    playerStore.audio.pause();
+    store.player.audio.pause();
   });
 
   msn.setActionHandler("seekbackward", (details) => {
     const skipTime = details.seekOffset || 15;
-    playerStore.audio.currentTime = Math.max(
-      playerStore.audio.currentTime - skipTime,
+    store.player.audio.currentTime = Math.max(
+      store.player.audio.currentTime - skipTime,
       0,
     );
   });
 
   msn.setActionHandler("seekforward", (details) => {
     const skipTime = details.seekOffset || 15;
-    playerStore.audio.currentTime = Math.min(
-      playerStore.audio.currentTime + skipTime,
-      playerStore.audio.duration,
+    store.player.audio.currentTime = Math.min(
+      store.player.audio.currentTime + skipTime,
+      store.player.audio.duration,
     );
   });
 
   msn.setActionHandler("previoustrack", () => {
-    if (queueStore.history.length) {
+    if (store.queue.history.length) {
       playPrev();
     }
   });
 
   msn.setActionHandler("nexttrack", () => {
-    if (queueStore.list.length) {
+    if (store.queue.list.length) {
       playNext();
     }
   });
 
   msn.setActionHandler("stop", () => {
-    playerStore.audio.pause();
-    playerStore.audio.currentTime = 0;
+    store.player.audio.pause();
+    store.player.audio.currentTime = 0;
   });
 
   msn.setActionHandler("seekto", (details) => {
     if (details.seekTime !== undefined) {
-      playerStore.audio.currentTime = details.seekTime;
+      store.player.audio.currentTime = details.seekTime;
     }
   });
 }
@@ -60,7 +60,7 @@ export function updateMediaSessionPosition() {
   )
     return;
 
-  const { audio } = playerStore;
+  const { audio } = store.player;
   if (!isNaN(audio.duration) && audio.duration > 0) {
     try {
       navigator.mediaSession.setPositionState({

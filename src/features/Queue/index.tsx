@@ -1,22 +1,18 @@
-import { onSettled, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import "./Queue.css";
-import {
-  queueStore,
-  setNavStore,
-  t,
-  setQueueStore,
-  totalQueueDuration,
-} from "@stores";
+import { store, setStore, t, totalQueueDuration } from "@stores";
+import { shuffle } from "@utils";
 import List from "./List";
 import Dropdown from "./Dropdown";
 import HeaderNav from "@components/HeaderNav";
 
 export default function () {
   let queueSection!: HTMLDivElement;
+  const [removeMode, setRemoveMode] = createSignal(false);
 
   onSettled(() => {
-    setNavStore((s) => {
-      s.queue.ref = queueSection;
+    setStore((s) => {
+      s.nav.queue.ref = queueSection;
     });
     queueSection.scrollIntoView();
   });
@@ -31,19 +27,19 @@ export default function () {
         <HeaderNav
           title={
             <p onClick={scrollToTop} style={{ cursor: "pointer" }}>
-              {queueStore.list.length === 0
+              {store.queue.list.length === 0
                 ? t("nav_queue")
-                : totalQueueDuration(queueStore.list)}
+                : totalQueueDuration(store.queue.list)}
             </p>
           }
           extra={
-            <Show when={queueStore.list.length > 0}>
+            <Show when={store.queue.list.length > 0}>
               <span
                 class="header-nav-badge queue-duration-badge"
                 onClick={scrollToTop}
                 style={{ cursor: "pointer" }}
               >
-                {totalQueueDuration(queueStore.list)}
+                {totalQueueDuration(store.queue.list)}
               </span>
             </Show>
           }
@@ -53,13 +49,8 @@ export default function () {
             class="ri-shuffle-line"
             aria-label={t("queue_shuffle")}
             onClick={() => {
-              setQueueStore((s) => {
-                const shuffled = [...s.list];
-                for (let i = shuffled.length - 1; i > 0; i--) {
-                  const j = Math.floor(Math.random() * (i + 1));
-                  [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-                }
-                s.list = shuffled;
+              setStore((s) => {
+                s.queue.list = shuffle(s.queue.list);
               });
             }}
           ></i>
@@ -68,15 +59,11 @@ export default function () {
             class={[
               "ri-indeterminate-circle-line",
               {
-                on: queueStore.removeMode,
+                on: removeMode(),
               },
             ]}
             aria-label={t("queue_remove_mode")}
-            onClick={() => {
-              setQueueStore((s) => {
-                s.removeMode = !s.removeMode;
-              });
-            }}
+            onClick={() => setRemoveMode((v) => !v)}
           ></i>
         </div>
 
@@ -84,10 +71,10 @@ export default function () {
       </header>
 
       <Show
-        when={!queueStore.isLoading}
+        when={!store.queue.isLoading}
         fallback={<i class="ri-loader-3-line loading-spinner"></i>}
       >
-        <List />
+        <List removeMode={removeMode()} />
       </Show>
     </section>
   );

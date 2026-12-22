@@ -1,4 +1,4 @@
-import { setListStore, setStore } from "@stores";
+import { setStore } from "@stores";
 import { convertSStoHHMMSS } from "@utils";
 import { addToCollection } from "@modules/library";
 
@@ -45,8 +45,8 @@ export default async function (e: File) {
     getMetadata(`${s.track} ${s.artist}`, s.service),
   );
 
-  setListStore((s) => {
-    s.isLoading = true;
+  setStore((s) => {
+    s.list.isLoading = true;
   });
 
   await Promise.all(promises)
@@ -79,8 +79,8 @@ export default async function (e: File) {
       });
     })
     .finally(() => {
-      setListStore((s) => {
-        s.isLoading = false;
+      setStore((s) => {
+        s.list.isLoading = false;
       });
     });
 }

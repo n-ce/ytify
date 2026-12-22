@@ -8,9 +8,6 @@ import {
   updateLang,
   setStore,
   store,
-  navStore,
-  setNavStore,
-  playerStore,
   playNext,
   playPrev,
   stepVolume,
@@ -21,11 +18,21 @@ import { handleNavClick } from "@components/HeaderNav";
 import NavBar from "@components/NavBar";
 import "./styles/global.css";
 
-updateLang().then(() => {
+const boot = () => {
   themer();
-
   render(() => <App />, document.body);
-});
+};
+
+updateLang().then(boot, boot);
+
+const views = {
+  search: lazy(() => import("@features/Search")),
+  library: lazy(() => import("@features/Library")),
+  list: lazy(() => import("@features/List")),
+  queue: lazy(() => import("@features/Queue")),
+  player: lazy(() => import("@features/Player")),
+  settings: lazy(() => import("@features/Settings")),
+};
 
 const MiniPlayer = lazy(() => import("@components/MiniPlayer"));
 const ActionsMenu = lazy(() => import("@components/ActionsMenu"));
@@ -60,17 +67,17 @@ export default function App() {
 
       // Fully scrolled to right panel (within 5px tolerance)
       if (maxScroll > 0 && scrollLeft >= maxScroll - 5) {
-        if (navStore.player.state) {
-          setNavStore((s) => {
-            s.player.state = false;
+        if (store.nav.player.state) {
+          setStore((s) => {
+            s.nav.player.state = false;
           });
         }
       }
       // Fully scrolled to left panel (player)
       else if (scrollLeft <= 5) {
-        if (!navStore.player.state) {
-          setNavStore((s) => {
-            s.player.state = true;
+        if (!store.nav.player.state) {
+          setStore((s) => {
+            s.nav.player.state = true;
           });
         }
       }
@@ -109,22 +116,22 @@ export default function App() {
 
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
-        if (playerStore.audio.paused) {
-          playerStore.audio.play().catch(() => {});
+        if (store.player.audio.paused) {
+          store.player.audio.play().catch(() => {});
         } else {
-          playerStore.audio.pause();
+          store.player.audio.pause();
         }
       } else if (e.key === "ArrowLeft" && !e.shiftKey) {
         e.preventDefault();
-        playerStore.audio.currentTime = Math.max(
+        store.player.audio.currentTime = Math.max(
           0,
-          playerStore.audio.currentTime - 5,
+          store.player.audio.currentTime - 5,
         );
       } else if (e.key === "ArrowRight" && !e.shiftKey) {
         e.preventDefault();
-        playerStore.audio.currentTime = Math.min(
-          playerStore.fullDuration || Infinity,
-          playerStore.audio.currentTime + 5,
+        store.player.audio.currentTime = Math.min(
+          store.player.fullDuration || Infinity,
+          store.player.audio.currentTime + 5,
         );
       } else if (
         (e.shiftKey && e.key === "ArrowRight") ||
@@ -171,13 +178,13 @@ export default function App() {
       await import("@modules/start.ts").then((mod) => mod.default());
 
       if (params.has("s")) {
-        setNavStore((s) => {
-          s.player.state = true;
+        setStore((s) => {
+          s.nav.player.state = true;
         });
         leftPanelRef?.scrollIntoView({ behavior: "instant" });
       } else {
-        setNavStore((s) => {
-          s.player.state = false;
+        setStore((s) => {
+          s.nav.player.state = false;
         });
         rightPanelRef?.scrollIntoView({ behavior: "instant" });
       }
@@ -197,41 +204,31 @@ export default function App() {
     };
   });
 
-  const Queue = navStore.queue.component;
-  const Search = navStore.search.component;
-  const Library = navStore.library.component;
-  const List = navStore.list.component;
-  const Settings = navStore.settings.component;
-  const Player = navStore.player.component;
-
   return (
     <>
       <main
         ref={mainRef}
         class={{
-          "player-closed": isPortrait() && !navStore.player.state,
+          "player-closed": isPortrait() && !store.nav.player.state,
         }}
       >
         <div class="left-panel" ref={leftPanelRef}>
-          <Player />
+          <views.player />
         </div>
         <div class="right-panel" ref={rightPanelRef}>
           <div class="right-panel-content">
-            <Switch>
-              <Match when={navStore.active === "queue"}>
-                <Queue />
+            <Switch fallback={<views.search />}>
+              <Match when={store.nav.active === "queue"}>
+                <views.queue />
               </Match>
-              <Match when={navStore.active === "list"}>
-                <List />
+              <Match when={store.nav.active === "list"}>
+                <views.list />
               </Match>
-              <Match when={navStore.active === "settings"}>
-                <Settings />
+              <Match when={store.nav.active === "settings"}>
+                <views.settings />
               </Match>
-              <Match when={navStore.active === "library"}>
-                <Library />
-              </Match>
-              <Match when={navStore.active === "search" || true}>
-                <Search />
+              <Match when={store.nav.active === "library"}>
+                <views.library />
               </Match>
             </Switch>
           </div>
@@ -239,16 +236,16 @@ export default function App() {
           <Show when={isPortrait()}>
             <Show
               when={
-                !navStore.player.state &&
-                (playerStore.playbackState !== "none" ||
-                  Boolean(playerStore.stream.id))
+                !store.nav.player.state &&
+                (store.player.playbackState !== "none" ||
+                  Boolean(store.player.stream.id))
               }
             >
               <MiniPlayer />
             </Show>
             <Show
               when={
-                navStore.active !== "list" && navStore.active !== "settings"
+                store.nav.active !== "list" && store.nav.active !== "settings"
               }
             >
               <NavBar />

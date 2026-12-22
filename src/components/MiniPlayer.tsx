@@ -1,12 +1,11 @@
 import { lazy, Show } from "solid-js";
-import { config } from "@config";
+import { store, setStore } from "@stores";
 import {
   LikeButton,
   MediaDetails,
   PlayButton,
   PlayNextButton,
 } from "./MediaPartials";
-import { playerStore, setNavStore, queueStore } from "@stores";
 
 const MediaArtwork = lazy(
   () => import("@components/MediaPartials/MediaArtwork"),
@@ -19,8 +18,8 @@ export default function () {
       onClick={(e) => {
         const target = e.target as HTMLElement;
         if (!target.closest("button")) {
-          setNavStore((s) => {
-            s.player.state = true;
+          setStore((s) => {
+            s.nav.player.state = true;
           });
           requestAnimationFrame(() => {
             const leftPanel = document.querySelector(".left-panel");
@@ -31,15 +30,15 @@ export default function () {
     >
       <progress
         value={(
-          playerStore.currentTime / playerStore.fullDuration || 0
+          store.player.currentTime / store.player.fullDuration || 0
         ).toFixed(3)}
       ></progress>
-      <Show when={config.loadImage}>
+      <Show when={store.config.loadImage}>
         <MediaArtwork />
       </Show>
       <MediaDetails />
       <PlayButton />
-      <Show when={queueStore.list.length} fallback={<LikeButton />}>
+      <Show when={store.queue.list.length} fallback={<LikeButton />}>
         <PlayNextButton />
       </Show>
     </div>

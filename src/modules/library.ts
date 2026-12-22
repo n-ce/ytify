@@ -1,22 +1,13 @@
 import {
+  store,
   setStore,
   t,
-  listStore,
-  setListStore,
-  navStore,
-  setNavStore,
   updateParam,
   openSubView,
   resetList,
-} from "@stores";
-import {
-  cachingMode,
-  config,
-  drawer,
-  setCachingModeSignal,
   setConfig,
-  type CachingMode,
-} from "@config";
+} from "@stores";
+import { type CachingMode } from "@config";
 import {
   sortCollection,
   lsGetJSON,
@@ -75,12 +66,12 @@ export const syncLibrary = (
   action: "add" | "remove" | "schedule" | "init",
   id?: string,
 ) => {
-  if (config.dbsync)
+  if (store.config.dbsync)
     import("@modules/cloudSync").then((m) => {
       if (action === "add" && id) m.addDirtyTrack(id);
       else if (action === "remove" && id) m.removeDirtyTrack(id);
       else if (action === "schedule") m.scheduleSync();
-      else if (action === "init") m.runSync(config.dbsync!);
+      else if (action === "init") m.runSync(store.config.dbsync!);
     });
 };
 
@@ -175,7 +166,7 @@ function toCollectionItems(
 
 export function getCollectionItems(collectionId: string): YTItem[] {
   if (collectionId === CACHED_COLLECTION) {
-    if (cachingMode() === "off") return [];
+    if (store.config.cachingMode === "off") return [];
     return toCollectionItems(
       getCachedTrackIdsSync(),
       getTracksMap(),
@@ -184,7 +175,7 @@ export function getCollectionItems(collectionId: string): YTItem[] {
   }
 
   if (collectionId === DISCOVERY_COLLECTION) {
-    return ((drawer.discovery || []) as (YTItem & { frequency: number })[]).map(
+    return ((store.drawer.discovery || []) as (YTItem & { frequency: number })[]).map(
       (item) => ({
         ...item,
         type: (item.type || "video") as "video" | "song",
@@ -307,7 +298,7 @@ export function recordTrackPlay(track: TrackItem) {
 
 export function cacheTrackOnFinished(track: TrackItem) {
   if (!track?.id) return;
-  if (cachingMode() === "auto") {
+  if (store.config.cachingMode === "auto") {
     syncAudioCache([track.id], isTopicAuthor(track.author));
   }
 }
@@ -317,14 +308,14 @@ export function cacheTrackOnFinished(track: TrackItem) {
  * back within the configured limit. With no ids it only enforces the limit.
  */
 async function syncAudioCache(ids: string[], music?: boolean) {
-  if (cachingMode() === "off") return;
+  if (store.config.cachingMode === "off") return;
 
   const evicted = ids.length
     ? await cacheTracks(ids, music)
     : await enforceCacheLimit();
 
   if (evicted.length) pruneOrphanTracks(evicted);
-  if (listStore.id === CACHED_COLLECTION) rehydrateStores();
+  if (store.list.id === CACHED_COLLECTION) rehydrateStores();
 }
 
 /**
@@ -332,9 +323,9 @@ async function syncAudioCache(ids: string[], music?: boolean) {
  * the cached collection, and the Cached view is closed if it is open.
  */
 export function setCachingMode(mode: CachingMode) {
-  if (mode === cachingMode()) return;
+  if (mode === store.config.cachingMode) return;
 
-  setCachingModeSignal(mode);
+  setConfig("cachingMode", mode);
   setConfig("cachingMode", mode);
 
   if (mode === "off") {
@@ -344,7 +335,7 @@ export function setCachingMode(mode: CachingMode) {
     pruneOrphanTracks(ids);
   } else syncAudioCache([]);
 
-  if (listStore.id === CACHED_COLLECTION) {
+  if (store.list.id === CACHED_COLLECTION) {
     resetList();
     updateParam("collection");
   }
@@ -352,9 +343,9 @@ export function setCachingMode(mode: CachingMode) {
   setStore((s) => {
     s.libraryUpdated = (s.libraryUpdated || 0) + 1;
   });
-  if (navStore.active === "library")
-    setNavStore((s) => {
-      s.active = "library";
+  if (store.nav.active === "library")
+    setStore((s) => {
+      s.nav.active = "library";
     });
 }
 
@@ -398,7 +389,7 @@ export function addToCollection(name: string, data: TrackItem[]) {
 
   if (deviceLocal) syncAudioCache(data.map((item) => item?.id).filter(Boolean));
 
-  if (listStore.id === name) rehydrateStores();
+  if (store.list.id === name) rehydrateStores();
 }
 
 export function removeFromCollection(name: string, ids: string[]) {
@@ -433,7 +424,7 @@ export function removeFromCollection(name: string, ids: string[]) {
 
   if (deviceLocal) removed.forEach((id) => deleteCachedOpus(id));
 
-  if (listStore.id === name) rehydrateStores();
+  if (store.list.id === name) rehydrateStores();
 }
 
 export function deleteCollection(name: string) {
@@ -456,7 +447,7 @@ export function deleteCollection(name: string) {
   saveTracksMap(tracks);
 
   if (!deviceLocal) {
-    if (config.dbsync) {
+    if (store.config.dbsync) {
       import("@modules/cloudSync").then((m) => m.markCollectionDeleted(name));
     }
     metaUpdater(name, true);
@@ -517,13 +508,13 @@ export function renameCollection(oldName: string, newName: string) {
 }
 
 export function rehydrateStores() {
-  if (listStore.type === "collection" && listStore.id) {
-    fetchCollection(listStore.id);
+  if (store.list.type === "collection" && store.list.id) {
+    fetchCollection(store.list.id);
   }
 
-  if (navStore.active === "library") {
-    setNavStore((s) => {
-      s.active = "library";
+  if (store.nav.active === "library") {
+    setStore((s) => {
+      s.nav.active = "library";
     });
   }
 }
@@ -534,7 +525,7 @@ export async function fetchCollection(
 ) {
   if (!id) return;
 
-  if (id === CACHED_COLLECTION && cachingMode() === "off") {
+  if (id === CACHED_COLLECTION && store.config.cachingMode === "off") {
     resetList();
     openSubView("library");
     return;
@@ -542,8 +533,8 @@ export async function fetchCollection(
 
   openSubView("list");
 
-  setListStore((s) => {
-    s.isLoading = true;
+  setStore((s) => {
+    s.list.isLoading = true;
   });
 
   const display =
@@ -554,15 +545,15 @@ export async function fetchCollection(
         : shared
           ? "Shared Collection"
           : id;
-  const { reservedCollections } = listStore;
+  const { reservedCollections } = store.list;
   const isReserved = reservedCollections.includes(id);
 
-  setListStore((s) => {
-    s.name = decodeURIComponent(display);
-    s.id = id;
-    s.type = "collection";
-    s.isReversed = isReserved;
-    s.isShared = shared;
+  setStore((s) => {
+    s.list.name = decodeURIComponent(display);
+    s.list.id = id;
+    s.list.type = "collection";
+    s.list.isReversed = isReserved;
+    s.list.isShared = shared;
   });
 
   if (shared) {
@@ -573,8 +564,8 @@ export async function fetchCollection(
     updateParam("collection", id);
   }
 
-  setListStore((s) => {
-    s.isLoading = false;
+  setStore((s) => {
+    s.list.isLoading = false;
   });
 
   document.title = display + " - ytify";
@@ -595,8 +586,8 @@ function setObserver(callback: () => number) {
     }),
   );
   obs.observe(ref);
-  setListStore((s) => {
-    s.observer = obs;
+  setStore((s) => {
+    s.list.observer = obs;
   });
 }
 
@@ -622,22 +613,22 @@ function getLocalCollection(collection: string) {
       setStore((s) => {
         s.snackbar = "No items found";
       });
-      setListStore((s) => {
+      setStore((s) => {
         Object.assign(s, flags);
-        s.list = [];
-        s.length = 0;
-        s.name = displayName;
-        s.id = collection;
+        s.list.list = [];
+        s.list.length = 0;
+        s.list.name = displayName;
+        s.list.id = collection;
       });
       return;
     }
 
-    setListStore((s) => {
+    setStore((s) => {
       Object.assign(s, flags);
-      s.name = displayName;
-      s.id = collection;
-      s.length = items.length;
-      s.list = items;
+      s.list.name = displayName;
+      s.list.id = collection;
+      s.list.length = items.length;
+      s.list.list = items;
     });
     return;
   }
@@ -647,10 +638,10 @@ function getLocalCollection(collection: string) {
     setStore((s) => {
       s.snackbar = "No items found";
     });
-    setListStore((s) => {
-      s.list = [];
-      s.length = 0;
-      s.name = collection;
+    setStore((s) => {
+      s.list.list = [];
+      s.list.length = 0;
+      s.list.name = collection;
     });
     return;
   }
@@ -658,29 +649,29 @@ function getLocalCollection(collection: string) {
   const tracks = getTracksMap();
 
   let sortedIds = ids;
-  const isReserved = listStore.reservedCollections.includes(
+  const isReserved = store.list.reservedCollections.includes(
     decodeURI(collection),
   );
   if (
     !isReserved &&
-    (config.sortBy !== "modified" || config.sortOrder === "asc")
+    (store.config.sortBy !== "modified" || store.config.sortOrder === "asc")
   ) {
     const items = ids.map((id) => tracks[id]);
-    const sortedItems = sortCollection(items, config.sortBy, config.sortOrder);
+    const sortedItems = sortCollection(items, store.config.sortBy, store.config.sortOrder);
     sortedIds = sortedItems.map((item) => item.id);
   }
 
   const usePagination = sortedIds.length > 10;
 
-  setListStore((s) => {
-    s.name = collection;
-    s.length = sortedIds.length;
+  setStore((s) => {
+    s.list.name = collection;
+    s.list.length = sortedIds.length;
   });
 
   if (usePagination) {
     let loadedCount = 20;
-    setListStore((s) => {
-      s.list = toCollectionItems(
+    setStore((s) => {
+      s.list.list = toCollectionItems(
         sortedIds.slice(0, loadedCount),
         tracks,
         collection,
@@ -692,27 +683,27 @@ function getLocalCollection(collection: string) {
       const nextBatch = sortedIds.slice(loadedCount, loadedCount + 20);
       loadedCount += 20;
 
-      setListStore((s) => {
-        s.list.push(...toCollectionItems(nextBatch, tracks, collection));
+      setStore((s) => {
+        s.list.list.push(...toCollectionItems(nextBatch, tracks, collection));
       });
       return sortedIds.length - loadedCount;
     };
 
     setTimeout(() => setObserver(observerCallback), 100);
   } else {
-    setListStore((s) => {
-      s.list = toCollectionItems(sortedIds, tracks, collection);
+    setStore((s) => {
+      s.list.list = toCollectionItems(sortedIds, tracks, collection);
     });
   }
 
-  setListStore((s) => {
-    s.id = decodeURI(collection);
+  setStore((s) => {
+    s.list.id = decodeURI(collection);
   });
 }
 
 async function getSharedCollection(id: string) {
-  setListStore((s) => {
-    s.isLoading = true;
+  setStore((s) => {
+    s.list.isLoading = true;
   });
   const data = await fetch(`${location.origin}/ss/${id}`)
     .then((res) => res.json())
@@ -720,13 +711,13 @@ async function getSharedCollection(id: string) {
 
   if (data) {
     if (Array.isArray(data)) {
-      setListStore((s) => {
-        s.list = data;
+      setStore((s) => {
+        s.list.list = data;
       });
     } else if (typeof data === "object" && data.tracks) {
-      setListStore((s) => {
-        s.name = data.collection || "Shared Collection";
-        s.list = data.tracks;
+      setStore((s) => {
+        s.list.name = data.collection || "Shared Collection";
+        s.list.list = data.tracks;
       });
     }
   } else
@@ -734,8 +725,8 @@ async function getSharedCollection(id: string) {
       s.snackbar = `Collection does not exist`;
     });
 
-  setListStore((s) => {
-    s.isLoading = false;
+  setStore((s) => {
+    s.list.isLoading = false;
   });
 }
 

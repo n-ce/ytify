@@ -1,8 +1,7 @@
 import { createSignal, For, createEffect, Show } from "solid-js";
 import { generateImageUrl } from "@utils";
-import { config, setConfig } from "@config";
+import { store, setStore, setConfig, playNext, t } from "@stores";
 import { proxyHandler } from "@modules/playback";
-import { playerStore, playNext, setPlayerStore, t, queueStore } from "@stores";
 
 export default function () {
   const [data, setData] = createSignal({
@@ -13,14 +12,14 @@ export default function () {
   let selector!: HTMLSelectElement;
 
   const savedQ =
-    config.watchMode ||
-    { worst: "144p", low: "240", medium: "360p", high: "720p" }[config.quality];
+    store.config.watchMode ||
+    { worst: "144p", low: "240", medium: "360p", high: "720p" }[store.config.quality];
 
   createEffect(
-    () => playerStore.stream.id,
+    () => store.player.stream.id,
     (id) => {
       if (!id) return;
-      playerStore.audio.pause();
+      store.player.audio.pause();
 
       void (async () => {
         const supportsAv1 = await navigator.mediaCapabilities
@@ -36,7 +35,7 @@ export default function () {
           })
           .then((result) => result.supported);
 
-        const raw = playerStore.data as Invidious;
+        const raw = store.player.data as Invidious;
 
         const hasAv1 =
           raw.adaptiveFormats.filter((v) => v.type?.includes("av01")).length ===
@@ -47,7 +46,7 @@ export default function () {
           v.type?.includes("vp9"),
         )?.url;
 
-        video.currentTime = playerStore.audio.currentTime;
+        video.currentTime = store.player.audio.currentTime;
         setData({
           video: raw.adaptiveFormats
             .filter((f) => {
@@ -63,7 +62,7 @@ export default function () {
             .map((f) => [f.resolution || f.quality, f.url]),
           captions: raw.captions.map((c) => ({
             ...c,
-            url: playerStore.proxy + c.url,
+            url: store.player.proxy + c.url,
           })),
         });
 
@@ -79,9 +78,9 @@ export default function () {
 
   function close() {
     video.pause();
-    setPlayerStore((s) => {
-      s.status = "";
-      s.isWatching = false;
+    setStore((s) => {
+      s.player.status = "";
+      s.player.isWatching = false;
     });
   }
 
@@ -91,45 +90,45 @@ export default function () {
         ref={video}
         controls
         crossorigin="anonymous"
-        poster={generateImageUrl(playerStore.stream.id, "mq")}
+        poster={generateImageUrl(store.player.stream.id, "mq")}
         onPlay={() => {
-          video.currentTime = playerStore.audio.currentTime;
-          playerStore.audio.play();
+          video.currentTime = store.player.audio.currentTime;
+          store.player.audio.play();
         }}
         onPause={() => {
-          if (playerStore.isWatching) playerStore.audio.pause();
-          playerStore.audio.currentTime = video.currentTime;
+          if (store.player.isWatching) store.player.audio.pause();
+          store.player.audio.currentTime = video.currentTime;
         }}
         onEnded={() => {
-          if (!queueStore.list.length) {
+          if (!store.queue.list.length) {
             close();
             playNext();
           }
         }}
         onWaiting={() => {
-          if (!playerStore.audio.paused) playerStore.audio.pause();
+          if (!store.player.audio.paused) store.player.audio.pause();
         }}
         onTimeUpdate={() => {
-          const diff = playerStore.audio.currentTime - video.currentTime;
+          const diff = store.player.audio.currentTime - video.currentTime;
           const vpr = video.playbackRate;
           const npr = vpr - diff;
           if (npr < 0) return;
           const rpr = Math.round(npr * 100) / 100;
-          if (rpr !== playerStore.audio.playbackRate)
-            playerStore.audio.playbackRate = rpr;
+          if (rpr !== store.player.audio.playbackRate)
+            store.player.audio.playbackRate = rpr;
         }}
         onLoadStart={() => {
-          video.currentTime = playerStore.audio.currentTime;
+          video.currentTime = store.player.audio.currentTime;
           video.play();
         }}
         onPlaying={() => {
-          if (playerStore.audio.paused) playerStore.audio.play();
+          if (store.player.audio.paused) store.player.audio.play();
         }}
         onSeeked={() => {
-          playerStore.audio.currentTime = video.currentTime;
+          store.player.audio.currentTime = video.currentTime;
         }}
         onRateChange={() => {
-          playerStore.audio.playbackRate = video.playbackRate;
+          store.player.audio.playbackRate = video.playbackRate;
         }}
         onError={async () => {
           const oldOrigin = new URL(video.src).origin;
@@ -137,7 +136,7 @@ export default function () {
             await import("@modules/audioErrorHandler");
           audioErrorHandler(video);
           if (video.dataset.retried) {
-            const { proxy, audio } = playerStore;
+            const { proxy, audio } = store.player;
             audio.src = audio.src.replace(oldOrigin, proxy);
           }
         }}
@@ -163,8 +162,8 @@ export default function () {
           ref={selector}
           onChange={(_) => {
             video.src = proxyHandler(_.target.value, true);
-            video.currentTime = playerStore.audio.currentTime;
-            if (config.watchMode)
+            video.currentTime = store.player.audio.currentTime;
+            if (store.config.watchMode)
               setConfig(
                 "watchMode",
                 _.target.selectedOptions[0].textContent as string,

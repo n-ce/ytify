@@ -1,4 +1,4 @@
-import { Component, createRoot, createStore, lazy } from "solid-js";
+import { createEffect, createRoot, createStore } from "solid-js";
 import {
   shuffle,
   convertSStoHHMMSS,
@@ -8,14 +8,17 @@ import {
   normalizeAuthorKey,
   pickImage,
   withTopicSuffix,
+  lsSet,
 } from "@utils";
 import {
-  config,
-  playerBackground,
-  setConfig,
+  loadConfig,
+  loadDrawer,
+  PLAYER_BACKGROUNDS,
   VOLUME_PRESETS,
-  drawer,
-  setDrawer,
+  type AppConfig,
+  type AppDrawer,
+  type LibrarySectionKey,
+  type PlayerBackground,
 } from "@config";
 import {
   addToCollection,
@@ -24,60 +27,8 @@ import {
   getLibraryAlbums,
 } from "@modules/library";
 import { player } from "@modules/playback";
-import { cssVar, themer } from "@modules/theme";
+import { applyPanelRatio, cssVar, themer } from "@modules/theme";
 import { checkSponsorBlock, clearSponsorSegments } from "@modules/sponsorBlock";
-
-const nl =
-  typeof navigator !== "undefined" && navigator.language
-    ? navigator.language.slice(0, 2)
-    : "en";
-const hasLocales = typeof Locales !== "undefined";
-const initLocale =
-  config.language || (hasLocales && Locales.includes(nl) ? nl : "en");
-
-const storeInit: {
-  useSaavn: boolean;
-  api: string;
-  updater?: () => void;
-  actionsMenu?: TrackItem & { albumId?: string };
-  snackbar?: string;
-  syncState?: SyncState;
-  locale: string;
-  translations: Record<TranslationKeys, string> | {};
-  libraryUpdated: number;
-} = {
-  api: import.meta.env.DEV ? "" : "https://api.ytify.workers.dev",
-  useSaavn: true,
-  locale: initLocale,
-  translations: {},
-  libraryUpdated: 0,
-};
-
-export const [store, setStore] = createStore(storeInit);
-
-export function t(key: TranslationKeys, value: string = ""): string {
-  const translations = store.translations as Record<TranslationKeys, string>;
-  const translatedString = translations[key] || (key as string);
-  return value ? translatedString.replace("$", value) : translatedString;
-}
-
-export async function updateLang() {
-  document.documentElement.lang = store.locale;
-
-  const json = await import(`./locales/${store.locale}.json`);
-
-  setStore((s) => {
-    s.translations = json.default;
-  });
-  return true;
-}
-
-const Search = lazy(() => import("@features/Search"));
-const Library = lazy(() => import("@features/Library"));
-const List = lazy(() => import("@features/List"));
-const Queue = lazy(() => import("@features/Queue"));
-const Player = lazy(() => import("@features/Player"));
-const Settings = lazy(() => import("@features/Settings"));
 
 export const params = new URL(
   typeof location !== "undefined" ? location.href : "https://ytify.app/",
@@ -86,163 +37,33 @@ export const params = new URL(
 export type MainFeature = "queue" | "search" | "library" | "list" | "settings";
 type SidePanel = "player";
 
-type Nav = {
+type NavState = {
+  active: MainFeature;
+} & {
   [key in MainFeature]: {
     ref: HTMLElement | null;
-    component: Component<any>;
   };
 } & {
   [key in SidePanel]: {
     ref: HTMLElement | null;
     state: boolean;
-    component: Component<any>;
   };
 };
 
-export const [navStore, setNavStore] = createStore<
-  Nav & { active: MainFeature }
->({
+const createNavInitialState = (): NavState => ({
   active: "search",
-  player: { ref: null, state: false, component: Player },
-  queue: { ref: null, component: Queue },
-  search: { ref: null, component: Search },
-  library: { ref: null, component: Library },
-  list: { ref: null, component: List },
-  settings: { ref: null, component: Settings },
+  player: { ref: null, state: false },
+  queue: { ref: null },
+  search: { ref: null },
+  library: { ref: null },
+  list: { ref: null },
+  settings: { ref: null },
 });
-
-function getCleanHref(targetFeature: MainFeature): string {
-  if (typeof location === "undefined") return "";
-  const url = new URL(location.href);
-  url.searchParams.delete("library");
-  params.delete("library");
-
-  let query = url.searchParams.toString();
-  if (targetFeature === "library") {
-    params.set("library", "");
-    query = query ? `${query}&library` : "library";
-  }
-  return url.pathname + (query ? `?${query}` : "") + url.hash;
-}
-
-export function openSubView(feature: MainFeature) {
-  if (feature === "search") {
-    if (typeof history !== "undefined") {
-      history.replaceState(
-        { ...history.state, panel: null },
-        "",
-        getCleanHref("search"),
-      );
-    }
-    setNavStore((s) => {
-      s.active = "search";
-    });
-    return;
-  }
-  if (navStore.active !== feature) {
-    if (typeof history !== "undefined") {
-      const href = getCleanHref(feature);
-      history.pushState({ panel: feature }, "", href);
-    }
-    setNavStore((s) => {
-      s.active = feature;
-    });
-  }
-}
-
-export function closeSubView() {
-  if (typeof history !== "undefined" && history.state?.panel) {
-    history.back();
-  } else {
-    if (typeof history !== "undefined") {
-      history.replaceState(
-        { ...history.state, panel: null },
-        "",
-        getCleanHref("search"),
-      );
-    }
-    setNavStore((s) => {
-      s.active = "search";
-    });
-  }
-}
-
-if (typeof window !== "undefined") {
-  window.addEventListener("popstate", (e) => {
-    if (e.state?.panel) {
-      if (e.state.panel === "library") {
-        params.set("library", "");
-      } else {
-        params.delete("library");
-      }
-      setNavStore((s) => {
-        s.active = e.state.panel;
-      });
-    } else {
-      params.delete("library");
-      setNavStore((s) => {
-        s.active = "search";
-      });
-    }
-  });
-}
-
-type Params =
-  | "q"
-  | "s"
-  | "f"
-  | "collection"
-  | "playlist"
-  | "channel"
-  | "artist"
-  | "album"
-  | "si"
-  | "t";
-
-const listParams: Params[] = [
-  "playlist",
-  "channel",
-  "artist",
-  "album",
-  "collection",
-  "si",
-];
-
-export function updateParam(param: Params, value?: string) {
-  if (value) {
-    if (listParams.includes(param)) {
-      listParams.forEach((p) => params.delete(p));
-      params.delete("q");
-      params.delete("f");
-      params.delete("library");
-    }
-    if (param === "q" || param === "f") {
-      listParams.forEach((p) => params.delete(p));
-      params.delete("library");
-    }
-    params.set(param, value);
-  } else params.delete(param);
-
-  params.delete("library");
-  let str = params.toString();
-  if (navStore.active === "library") {
-    params.set("library", "");
-    str = str ? `${str}&library` : "library";
-  }
-
-  if (typeof history !== "undefined" && typeof location !== "undefined") {
-    history.replaceState(
-      history.state || {},
-      "",
-      location.origin + location.pathname + (str && "?") + str,
-    );
-  }
-}
 
 const blankImage =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
-type PlayerStore = {
+type PlayerState = {
   stream: TrackItem & { albumId?: string };
   audio: HTMLAudioElement;
   context: {
@@ -286,7 +107,7 @@ const createAudioElement = (): HTMLAudioElement => {
 
 const audio = createAudioElement();
 
-const createPlayerInitialState = (): PlayerStore => ({
+const createPlayerInitialState = (initialConfig: AppConfig): PlayerState => ({
   audio,
   playbackState: "none",
   context: { id: "", src: "" },
@@ -295,7 +116,7 @@ const createPlayerInitialState = (): PlayerStore => ({
   fullDuration: 0,
   playbackRate: 1.0,
   loop: false,
-  volume: parseFloat(config.volume) / 100,
+  volume: parseFloat(initialConfig.volume) / 100,
   stream: {
     title: "",
     author: "",
@@ -319,389 +140,10 @@ const createPlayerInitialState = (): PlayerStore => ({
   isMusic: true,
   audioURL: "",
   videoURL: "",
-  isWatching: Boolean(config.watchMode),
+  isWatching: Boolean(initialConfig.watchMode),
   saveProgress: Boolean(params.get("t")),
   proxy: "",
 });
-
-export const [playerStore, setPlayerStore] = createStore(
-  createPlayerInitialState(),
-);
-
-export function playNext() {
-  const { stream } = playerStore;
-  const { list } = queueStore;
-  const nextStream = list[0];
-
-  if (!nextStream) return;
-
-  if (stream.id)
-    setQueueStore((s) => {
-      s.history.unshift({ ...stream });
-    });
-
-  setPlayerStore((s) => {
-    s.stream = nextStream;
-    s.context = {
-      id: nextStream.context?.id || "",
-      src: nextStream.context?.src || "",
-    };
-  });
-  setQueueStore((s) => {
-    let newList = s.list.slice(1);
-    if (newList.length > 1) {
-      if (config.persistentShuffle) newList = shuffle(newList);
-      if (config.authorGrouping) newList = groupQueueByAuthor(newList);
-    }
-    s.list = newList;
-  });
-  player(nextStream.id);
-}
-export function playPrev() {
-  const { stream } = playerStore;
-  const { history } = queueStore;
-
-  const prevStream = history[0];
-  if (!prevStream) return;
-
-  setQueueStore((s) => {
-    s.history.shift();
-    if (stream.id) s.list.unshift({ ...stream });
-  });
-
-  setPlayerStore((s) => {
-    s.stream = prevStream;
-    s.context = {
-      id: prevStream.context?.id || "",
-      src: prevStream.context?.src || "",
-    };
-  });
-  player(prevStream.id);
-}
-export function setVolume(volume: number) {
-  const vol = clamp(volume, 0, 1);
-  audio.volume = vol;
-  setPlayerStore((s) => {
-    s.volume = vol;
-  });
-  setConfig("volume", (vol * 100).toString());
-}
-
-export function stepVolume(direction: 1 | -1) {
-  const current = playerStore.volume * 100;
-  const next =
-    direction > 0
-      ? VOLUME_PRESETS.find((preset) => preset > current)
-      : VOLUME_PRESETS.findLast((preset) => preset < current);
-  setVolume((next ?? (direction > 0 ? 100 : 0)) / 100);
-}
-
-let lastAudibleVolume = playerStore.volume > 0 ? playerStore.volume : 1;
-
-export function toggleMute() {
-  if (playerStore.volume > 0) {
-    lastAudibleVolume = playerStore.volume;
-    audio.volume = 0;
-    setPlayerStore((s) => {
-      s.volume = 0;
-    });
-  } else {
-    setVolume(lastAudibleVolume);
-  }
-}
-
-createRoot(() => {
-  let historyID: string | undefined = "";
-  let historyTimeoutId = 0;
-  let playCountedForTrackId = "";
-
-  if (typeof navigator !== "undefined" && "mediaSession" in navigator)
-    import("@modules/mediaSession").then((m) => m.initMediaSession());
-
-  audio.volume = playerStore.volume;
-
-  audio.onended = () => {
-    cacheTrackOnFinished(playerStore.stream);
-    if (queueStore.list.length) playNext();
-    else {
-      updateParam("s");
-      updateParam("t");
-      setPlayerStore((s) => {
-        s.saveProgress = false;
-        s.playbackState = "none";
-      });
-      clearSponsorSegments();
-      if (typeof navigator !== "undefined" && "mediaSession" in navigator)
-        import("@modules/mediaSession").then((m) =>
-          m.updateMediaSessionPlaybackState("none"),
-        );
-    }
-  };
-
-  audio.onplaying = () => {
-    setPlayerStore((s) => {
-      s.playbackState = "playing";
-    });
-    if (typeof navigator !== "undefined" && "mediaSession" in navigator)
-      import("@modules/mediaSession").then((m) => {
-        m.updateMediaSessionPlaybackState("playing");
-        m.updateMediaSessionPosition();
-      });
-
-    const { stream } = playerStore;
-    const { id } = stream;
-
-    if (id && playCountedForTrackId !== id) {
-      clearTimeout(historyTimeoutId);
-      historyTimeoutId = setTimeout(() => {
-        if (historyID === id && playCountedForTrackId !== id) {
-          playCountedForTrackId = id;
-          recordTrackPlay(playerStore.stream);
-
-          if (config.similarContent && playerStore.isMusic)
-            getRecommendations();
-
-          if (config.history) {
-            addToCollection("history", [playerStore.stream]);
-          }
-        }
-      }, 1e4) as unknown as number;
-    }
-  };
-
-  audio.onpause = () => {
-    setPlayerStore((s) => {
-      s.playbackState = "paused";
-    });
-    if (typeof navigator !== "undefined" && "mediaSession" in navigator)
-      import("@modules/mediaSession").then((m) => {
-        m.updateMediaSessionPlaybackState("paused");
-        m.updateMediaSessionPosition();
-      });
-    clearTimeout(historyTimeoutId);
-  };
-  if (typeof audio.addEventListener === "function") {
-    audio.addEventListener("loadeddata", themer);
-  }
-
-  let isPlayable = false;
-  const playableCheckerID = setInterval(() => {
-    if (
-      queueStore.history.length ||
-      params.has("url") ||
-      params.has("text") ||
-      !params.has("s")
-    ) {
-      isPlayable = true;
-      clearInterval(playableCheckerID);
-    }
-  }, 500);
-
-  audio.onloadstart = () => {
-    setPlayerStore((s) => {
-      s.playbackState = "paused";
-      s.status = "";
-    });
-    if (isPlayable) audio.play();
-
-    historyID = playerStore.stream.id;
-    playCountedForTrackId = "";
-    clearTimeout(historyTimeoutId);
-    audio.playbackRate = playerStore.playbackRate;
-  };
-
-  audio.onwaiting = () => {
-    setPlayerStore((s) => {
-      s.playbackState = "loading";
-    });
-  };
-
-  audio.ontimeupdate = () => {
-    if (
-      typeof document !== "undefined" &&
-      document.activeElement?.matches('input[type="range"]')
-    )
-      return;
-
-    const { lrcSync, fullDuration, isMusic } = playerStore;
-
-    // Lyrics
-    if (lrcSync) lrcSync(audio.currentTime);
-
-    const seconds = Math.floor(audio.currentTime);
-
-    setPlayerStore((s) => {
-      s.currentTime = seconds;
-    });
-    checkSponsorBlock(audio.currentTime);
-
-    // Artwork background pans with the progress, motion backgrounds only.
-    if (isMusic && playerBackground().endsWith("-motion") && fullDuration > 0) {
-      const { ref } = navStore.player;
-      if (ref) {
-        const diff = ref.offsetHeight - ref.offsetWidth;
-        const shift = Math.floor((seconds / fullDuration) * diff);
-        cssVar("--player-bp", `-${shift}px 0`);
-      }
-    }
-
-    const t = params.get("t");
-
-    if (t) {
-      if (isMusic) {
-        updateParam("t");
-        if (playerStore.saveProgress) {
-          setPlayerStore((s) => {
-            s.saveProgress = false;
-          });
-          updateParam("s");
-        }
-      } else {
-        if (seconds % 5 === 0) {
-          const str = seconds.toString();
-          if (t !== str) updateParam("t", str);
-        }
-      }
-    }
-  };
-
-  audio.onloadedmetadata = () => {
-    setPlayerStore((s) => {
-      s.currentTime = 0;
-      s.fullDuration = Math.floor(audio.duration || 0);
-    });
-
-    if (typeof navigator !== "undefined" && "mediaSession" in navigator)
-      import("@modules/mediaSession").then((m) =>
-        m.updateMediaSessionPosition(),
-      );
-  };
-
-  audio.onerror = () =>
-    import("@modules/audioErrorHandler").then((mod) => mod.default(audio));
-});
-
-async function getRecommendations() {
-  const currentTitle = playerStore.stream.title;
-  const title = encodeURIComponent(currentTitle);
-  const artist = encodeURIComponent(
-    playerStore.stream.author?.slice(0, -8) ?? "",
-  );
-  fetch(`${store.api}/similar?title=${title}&artist=${artist}&limit=10`)
-    .then((res) => res.json())
-    .then((data) =>
-      addToQueue(
-        data.map((item: TrackItem) => ({
-          ...item,
-          context: { src: "queue", id: `Similar to ${currentTitle}` },
-        })),
-      ),
-    )
-    .catch((e) =>
-      setStore((s) => {
-        s.snackbar = `Could not get recommendations for the track: ${e.message}`;
-      }),
-    );
-}
-
-export const [queueStore, setQueueStore] = createStore({
-  list: [] as TrackItem[],
-  history: [] as TrackItem[],
-  removeMode: false,
-  isLoading: false,
-});
-
-/**
- * Filter items based on configuration and state.
- * By default blocks duplicates in queue/history and respects duration.
- * Items with context.src === '' bypass these filters (manual user intent).
- */
-function filterItemsByConfig(
-  items: TrackItem[],
-  options: {
-    ignoreList?: TrackItem[];
-  } = {},
-): TrackItem[] {
-  const historyIds = new Set(queueStore.history.map((i) => i.id));
-  const queueIds = new Set(queueStore.list.map((i) => i.id));
-  const ignoreIds = new Set(options.ignoreList?.map((i) => i.id) || []);
-  const currentId = playerStore.stream.id;
-  const durationLimit = config.durationFilter
-    ? parseDuration(config.durationFilter)
-    : Infinity;
-
-  return items.filter((item) => {
-    if (!item.id) return false;
-
-    // Manual intent override: if src is exactly '', we allow it regardless of filters.
-    if (item.context?.src === "") return true;
-
-    return (
-      item.id !== currentId &&
-      !queueIds.has(item.id) &&
-      !historyIds.has(item.id) &&
-      !ignoreIds.has(item.id) &&
-      parseDuration(item.duration) < durationLimit
-    );
-  });
-}
-
-/**
- * Main entry point for adding items to the queue.
- */
-export function addToQueue(
-  items: TrackItem[],
-  options: {
-    replace?: boolean;
-    prepend?: boolean;
-  } = {},
-) {
-  // Items with context.src === '' bypass all config filters
-  let itemsToAdd = filterItemsByConfig(items);
-
-  setQueueStore((s) => {
-    let combined = options.replace
-      ? itemsToAdd
-      : options.prepend
-        ? [...itemsToAdd, ...s.list]
-        : [...s.list, ...itemsToAdd];
-    if (combined.length > 1) {
-      if (config.persistentShuffle) combined = shuffle(combined);
-      if (config.authorGrouping) combined = groupQueueByAuthor(combined);
-    }
-    s.list = combined;
-  });
-}
-
-export function groupQueueByAuthor(list: TrackItem[]): TrackItem[] {
-  if (list.length <= 1) return [...list];
-  const result: TrackItem[] = [];
-  const remaining = [...list];
-
-  while (remaining.length > 0) {
-    const current = remaining.shift()!;
-    result.push(current);
-    const currentNorm = normalizeAuthorKey(current.author);
-    if (currentNorm) {
-      for (let i = 0; i < remaining.length; i++) {
-        if (normalizeAuthorKey(remaining[i].author) === currentNorm) {
-          result.push(remaining.splice(i, 1)[0]);
-          i--;
-        }
-      }
-    }
-  }
-  return result;
-}
-
-export function totalQueueDuration(list: TrackItem[]): string {
-  if (list.length === 0) return "";
-  const totalSeconds = list.reduce(
-    (acc, item) => acc + parseDuration(item.duration),
-    0,
-  );
-  return convertSStoHHMMSS(totalSeconds);
-}
 
 const createSearchInitialState = () => ({
   query: "",
@@ -715,139 +157,6 @@ const createSearchInitialState = () => ({
   },
   observer: { disconnect() {} } as IntersectionObserver,
 });
-
-export const [searchStore, setSearchStore] = createStore(
-  createSearchInitialState(),
-);
-
-let suggestionTimeout: ReturnType<typeof setTimeout> | undefined;
-let lastQuery = "";
-const DEBOUNCE_TIME = 400;
-
-function cancelPendingSuggestions() {
-  clearTimeout(suggestionTimeout);
-  searchStore.suggestions.controller.abort();
-}
-
-/**
- * Drops the dropdown for good. Aborting alone is not enough: the debounced fetch
- * may not have started yet, so a pending timer would repopulate the list after a
- * search has already been submitted.
- */
-export function clearSuggestions() {
-  cancelPendingSuggestions();
-  lastQuery = "";
-  setSearchStore((s) => {
-    s.suggestions.data = [];
-    s.suggestions.index = -1;
-  });
-}
-
-export function getSearchSuggestions(text: string) {
-  cancelPendingSuggestions();
-
-  if (text.length < 3) {
-    setSearchStore((s) => {
-      s.suggestions.data = [];
-    });
-    lastQuery = "";
-    return;
-  }
-
-  if (text === lastQuery) return;
-
-  suggestionTimeout = setTimeout(() => {
-    lastQuery = text;
-    const newController = new AbortController();
-    setSearchStore((s) => {
-      s.page = 1;
-      s.suggestions.index = -1;
-      s.suggestions.controller = newController;
-    });
-
-    const isMusic = ["song", "artist", "album"].includes(config.searchFilter);
-    const url = `/search-suggestions?q=${encodeURIComponent(text)}&music=${isMusic}`;
-
-    fetch(url, { signal: newController.signal })
-      .then((res) => res.json() as Promise<string[]>)
-      .then((data) => {
-        // A resolved-but-aborted response can still land here, so confirm this
-        // is still the active request before repopulating the dropdown.
-        if (searchStore.suggestions.controller !== newController) return;
-        setSearchStore((s) => {
-          s.suggestions.data = data;
-        });
-      })
-      .catch((e) => {
-        if (e.name === "AbortError") return;
-        setStore((s) => {
-          s.snackbar = e.message;
-        });
-        setSearchStore((s) => {
-          s.suggestions.data = [];
-        });
-      });
-  }, DEBOUNCE_TIME);
-}
-
-export async function getSearchResults(force = false) {
-  const { query, results, isLoading } = searchStore;
-  const { searchFilter } = config;
-
-  if (!query || (isLoading && !force)) return;
-  if (!force && results.length > 0) return;
-
-  setSearchStore((s) => {
-    s.isLoading = true;
-  });
-  clearSuggestions();
-  searchStore.observer.disconnect();
-
-  const { recentSearches } = drawer;
-  const lc = query.trim().toLowerCase();
-
-  if (
-    config.saveRecentSearches &&
-    lc &&
-    !lc.includes(" ") &&
-    !lc.includes(",")
-  ) {
-    if (recentSearches.includes(lc)) {
-      recentSearches.splice(recentSearches.indexOf(lc), 1);
-    }
-    recentSearches.push(lc);
-
-    while (recentSearches.length > 7) recentSearches.shift();
-
-    setDrawer("recentSearches", recentSearches);
-  }
-
-  const url = `${store.api}/search?q=${encodeURIComponent(query)}&f=${searchFilter}`;
-
-  fetch(url)
-    .then((res) => res.json() as Promise<(YTItem | YTListItem)[]>)
-    .then((data) => {
-      setSearchStore((s) => {
-        s.results = data;
-      });
-    })
-    .catch((e) => {
-      setStore((s) => {
-        s.snackbar = e.message;
-      });
-      setSearchStore((s) => {
-        s.results = [];
-      });
-    })
-    .finally(() => {
-      setSearchStore((s) => {
-        s.isLoading = false;
-      });
-    });
-
-  updateParam("q", query);
-  updateParam("f", searchFilter === "all" ? "" : searchFilter);
-}
 
 const createListInitialState = () => ({
   isLoading: false,
@@ -881,22 +190,767 @@ const createListInitialState = () => ({
   observer: { disconnect() {} } as IntersectionObserver,
 });
 
-export const [listStore, setListStore] = createStore(createListInitialState());
+const initialConfig = loadConfig();
+const initialDrawer = loadDrawer();
+
+const nl =
+  typeof navigator !== "undefined" && navigator.language
+    ? navigator.language.slice(0, 2)
+    : "en";
+const hasLocales = typeof Locales !== "undefined";
+const initLocale =
+  initialConfig.language || (hasLocales && Locales.includes(nl) ? nl : "en");
+
+export const [store, setStore] = createStore<{
+  useSaavn: boolean;
+  api: string;
+  updater?: () => void;
+  actionsMenu?: TrackItem & { albumId?: string };
+  snackbar?: string;
+  syncState?: SyncState;
+  locale: string;
+  translations: Record<TranslationKeys, string> | {};
+  libraryUpdated: number;
+  config: AppConfig;
+  drawer: AppDrawer;
+  nav: NavState;
+  player: PlayerState;
+  queue: {
+    list: TrackItem[];
+    history: TrackItem[];
+    isLoading: boolean;
+  };
+  search: ReturnType<typeof createSearchInitialState>;
+  list: ReturnType<typeof createListInitialState>;
+}>({
+  api: import.meta.env.DEV ? "" : "https://api.ytify.workers.dev",
+  useSaavn: true,
+  locale: initLocale,
+  translations: {},
+  libraryUpdated: 0,
+  config: initialConfig,
+  drawer: initialDrawer,
+  nav: createNavInitialState(),
+  player: createPlayerInitialState(initialConfig),
+  queue: {
+    list: [],
+    history: [],
+    isLoading: false,
+  },
+  search: createSearchInitialState(),
+  list: createListInitialState(),
+});
+
+export function setConfig<K extends keyof AppConfig>(
+  key: K,
+  val: AppConfig[K],
+) {
+  setStore((s) => {
+    s.config[key] = val;
+  });
+}
+
+export function setDrawer<K extends keyof AppDrawer>(
+  key: K,
+  val: AppDrawer[K],
+) {
+  setStore((s) => {
+    s.drawer[key] = val;
+  });
+}
+
+export function setLibrarySection(key: LibrarySectionKey, val: boolean) {
+  setStore((s) => {
+    s.config.librarySections[key] = val;
+  });
+}
+
+export function setPlayerBackground(background: PlayerBackground) {
+  if (!PLAYER_BACKGROUNDS.includes(background)) return;
+  setConfig("playerBackground", background);
+}
+
+export function t(key: TranslationKeys, value: string = ""): string {
+  const translations = store.translations as Record<TranslationKeys, string>;
+  const translatedString = translations[key] || (key as string);
+  return value ? translatedString.replace("$", value) : translatedString;
+}
+
+export async function updateLang() {
+  document.documentElement.lang = store.locale;
+
+  const json = await import(`./locales/${store.locale}.json`);
+
+  setStore((s) => {
+    s.translations = json.default;
+  });
+  return true;
+}
+
+function getCleanHref(targetFeature: MainFeature): string {
+  if (typeof location === "undefined") return "";
+  const url = new URL(location.href);
+  url.searchParams.delete("library");
+  params.delete("library");
+
+  let query = url.searchParams.toString();
+  if (targetFeature === "library") {
+    params.set("library", "");
+    query = query ? `${query}&library` : "library";
+  }
+  return url.pathname + (query ? `?${query}` : "") + url.hash;
+}
+
+export function openSubView(feature: MainFeature) {
+  if (feature === "search") {
+    if (typeof history !== "undefined") {
+      history.replaceState(
+        { ...history.state, panel: null },
+        "",
+        getCleanHref("search"),
+      );
+    }
+    setStore((s) => {
+      s.nav.active = "search";
+    });
+    return;
+  }
+  if (store.nav.active !== feature) {
+    if (typeof history !== "undefined") {
+      const href = getCleanHref(feature);
+      history.pushState({ panel: feature }, "", href);
+    }
+    setStore((s) => {
+      s.nav.active = feature;
+    });
+  }
+}
+
+export function closeSubView() {
+  if (typeof history !== "undefined" && history.state?.panel) {
+    history.back();
+  } else {
+    if (typeof history !== "undefined") {
+      history.replaceState(
+        { ...history.state, panel: null },
+        "",
+        getCleanHref("search"),
+      );
+    }
+    setStore((s) => {
+      s.nav.active = "search";
+    });
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", (e) => {
+    if (e.state?.panel) {
+      if (e.state.panel === "library") {
+        params.set("library", "");
+      } else {
+        params.delete("library");
+      }
+      setStore((s) => {
+        s.nav.active = e.state.panel;
+      });
+    } else {
+      params.delete("library");
+      setStore((s) => {
+        s.nav.active = "search";
+      });
+    }
+  });
+}
+
+type Params =
+  | "q"
+  | "s"
+  | "f"
+  | "collection"
+  | "playlist"
+  | "channel"
+  | "artist"
+  | "album"
+  | "si"
+  | "t";
+
+const listParams: Params[] = [
+  "playlist",
+  "channel",
+  "artist",
+  "album",
+  "collection",
+  "si",
+];
+
+export function updateParam(param: Params, value?: string) {
+  if (value) {
+    if (listParams.includes(param)) {
+      listParams.forEach((p) => params.delete(p));
+      params.delete("q");
+      params.delete("f");
+      params.delete("library");
+    }
+    if (param === "q" || param === "f") {
+      listParams.forEach((p) => params.delete(p));
+      params.delete("library");
+    }
+    params.set(param, value);
+  } else params.delete(param);
+
+  params.delete("library");
+  let str = params.toString();
+  if (store.nav.active === "library") {
+    params.set("library", "");
+    str = str ? `${str}&library` : "library";
+  }
+
+  if (typeof history !== "undefined" && typeof location !== "undefined") {
+    history.replaceState(
+      history.state || {},
+      "",
+      location.origin + location.pathname + (str && "?") + str,
+    );
+  }
+}
+
+export function playNext() {
+  const { stream } = store.player;
+  const { list } = store.queue;
+  const nextStream = list[0];
+
+  if (!nextStream) return;
+
+  setStore((s) => {
+    if (stream.id) s.queue.history.unshift({ ...stream });
+    s.player.stream = nextStream;
+    s.player.context = {
+      id: nextStream.context?.id || "",
+      src: nextStream.context?.src || "",
+    };
+    let newList = s.queue.list.slice(1);
+    if (newList.length > 1) {
+      if (s.config.persistentShuffle) newList = shuffle(newList);
+      if (s.config.authorGrouping) newList = groupQueueByAuthor(newList);
+    }
+    s.queue.list = newList;
+  });
+  player(nextStream.id);
+}
+
+export function playPrev() {
+  const { stream } = store.player;
+  const { history } = store.queue;
+
+  const prevStream = history[0];
+  if (!prevStream) return;
+
+  setStore((s) => {
+    s.queue.history.shift();
+    if (stream.id) s.queue.list.unshift({ ...stream });
+    s.player.stream = prevStream;
+    s.player.context = {
+      id: prevStream.context?.id || "",
+      src: prevStream.context?.src || "",
+    };
+  });
+  player(prevStream.id);
+}
+
+export function setVolume(volume: number) {
+  const vol = clamp(volume, 0, 1);
+  audio.volume = vol;
+  setStore((s) => {
+    s.player.volume = vol;
+    s.config.volume = (vol * 100).toString();
+  });
+}
+
+export function stepVolume(direction: 1 | -1) {
+  const current = store.player.volume * 100;
+  const next =
+    direction > 0
+      ? VOLUME_PRESETS.find((preset) => preset > current)
+      : VOLUME_PRESETS.findLast((preset) => preset < current);
+  setVolume((next ?? (direction > 0 ? 100 : 0)) / 100);
+}
+
+let lastAudibleVolume = store.player.volume > 0 ? store.player.volume : 1;
+
+export function toggleMute() {
+  if (store.player.volume > 0) {
+    lastAudibleVolume = store.player.volume;
+    audio.volume = 0;
+    setStore((s) => {
+      s.player.volume = 0;
+    });
+  } else {
+    setVolume(lastAudibleVolume);
+  }
+}
+
+createRoot(() => {
+  applyPanelRatio(store.config.panelRatio || "2:5");
+
+  // Auto-persist config (debounced to avoid spamming writes during volume drag)
+  // and flush any pending write before the page hides.
+  let pendingConfigJSON: string | null = null;
+  let configSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  const flushConfig = () => {
+    if (pendingConfigJSON === null) return;
+    clearTimeout(configSaveTimer);
+    lsSet("config", pendingConfigJSON);
+    pendingConfigJSON = null;
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", flushConfig);
+  }
+
+  createEffect(
+    () => JSON.stringify(store.config),
+    (json) => {
+      pendingConfigJSON = json;
+      clearTimeout(configSaveTimer);
+      configSaveTimer = setTimeout(flushConfig, 150);
+    },
+  );
+
+  createEffect(
+    () => JSON.stringify(store.drawer),
+    (json) => {
+      lsSet("drawer", json);
+    },
+  );
+
+  let historyID: string | undefined = "";
+  let historyTimeoutId = 0;
+  let playCountedForTrackId = "";
+
+  if (typeof navigator !== "undefined" && "mediaSession" in navigator)
+    import("@modules/mediaSession").then((m) => m.initMediaSession());
+
+  audio.volume = store.player.volume;
+
+  audio.onended = () => {
+    cacheTrackOnFinished(store.player.stream);
+    if (store.queue.list.length) playNext();
+    else {
+      updateParam("s");
+      updateParam("t");
+      setStore((s) => {
+        s.player.saveProgress = false;
+        s.player.playbackState = "none";
+      });
+      clearSponsorSegments();
+      if (typeof navigator !== "undefined" && "mediaSession" in navigator)
+        import("@modules/mediaSession").then((m) =>
+          m.updateMediaSessionPlaybackState("none"),
+        );
+    }
+  };
+
+  audio.onplaying = () => {
+    setStore((s) => {
+      s.player.playbackState = "playing";
+    });
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator)
+      import("@modules/mediaSession").then((m) => {
+        m.updateMediaSessionPlaybackState("playing");
+        m.updateMediaSessionPosition();
+      });
+
+    const { stream } = store.player;
+    const { id } = stream;
+
+    if (id && playCountedForTrackId !== id) {
+      clearTimeout(historyTimeoutId);
+      historyTimeoutId = setTimeout(() => {
+        if (historyID === id && playCountedForTrackId !== id) {
+          playCountedForTrackId = id;
+          recordTrackPlay(store.player.stream);
+
+          if (store.config.similarContent && store.player.isMusic)
+            getRecommendations();
+
+          if (store.config.history) {
+            addToCollection("history", [store.player.stream]);
+          }
+        }
+      }, 1e4) as unknown as number;
+    }
+  };
+
+  audio.onpause = () => {
+    setStore((s) => {
+      s.player.playbackState = "paused";
+    });
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator)
+      import("@modules/mediaSession").then((m) => {
+        m.updateMediaSessionPlaybackState("paused");
+        m.updateMediaSessionPosition();
+      });
+    clearTimeout(historyTimeoutId);
+  };
+  if (typeof audio.addEventListener === "function") {
+    audio.addEventListener("loadeddata", themer);
+  }
+
+  let isPlayable = false;
+  const playableCheckerID = setInterval(() => {
+    if (
+      store.queue.history.length ||
+      params.has("url") ||
+      params.has("text") ||
+      !params.has("s")
+    ) {
+      isPlayable = true;
+      clearInterval(playableCheckerID);
+    }
+  }, 500);
+
+  audio.onloadstart = () => {
+    setStore((s) => {
+      s.player.playbackState = "paused";
+      s.player.status = "";
+    });
+    if (isPlayable) audio.play();
+
+    historyID = store.player.stream.id;
+    playCountedForTrackId = "";
+    clearTimeout(historyTimeoutId);
+    audio.playbackRate = store.player.playbackRate;
+  };
+
+  audio.onwaiting = () => {
+    setStore((s) => {
+      s.player.playbackState = "loading";
+    });
+  };
+
+  audio.ontimeupdate = () => {
+    if (
+      typeof document !== "undefined" &&
+      document.activeElement?.matches('input[type="range"]')
+    )
+      return;
+
+    const { lrcSync, fullDuration, isMusic } = store.player;
+
+    // Lyrics
+    if (lrcSync) lrcSync(audio.currentTime);
+
+    const seconds = Math.floor(audio.currentTime);
+
+    setStore((s) => {
+      s.player.currentTime = seconds;
+    });
+    checkSponsorBlock(audio.currentTime);
+
+    // Artwork background pans with the progress, motion backgrounds only.
+    if (
+      isMusic &&
+      store.config.playerBackground.endsWith("-motion") &&
+      fullDuration > 0
+    ) {
+      const { ref } = store.nav.player;
+      if (ref) {
+        const diff = ref.offsetHeight - ref.offsetWidth;
+        const shift = Math.floor((seconds / fullDuration) * diff);
+        cssVar("--player-bp", `-${shift}px 0`);
+      }
+    }
+
+    const t = params.get("t");
+
+    if (t) {
+      if (isMusic) {
+        updateParam("t");
+        if (store.player.saveProgress) {
+          setStore((s) => {
+            s.player.saveProgress = false;
+          });
+          updateParam("s");
+        }
+      } else {
+        if (seconds % 5 === 0) {
+          const str = seconds.toString();
+          if (t !== str) updateParam("t", str);
+        }
+      }
+    }
+  };
+
+  audio.onloadedmetadata = () => {
+    setStore((s) => {
+      s.player.currentTime = 0;
+      s.player.fullDuration = Math.floor(audio.duration || 0);
+    });
+
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator)
+      import("@modules/mediaSession").then((m) =>
+        m.updateMediaSessionPosition(),
+      );
+  };
+
+  audio.onerror = () =>
+    import("@modules/audioErrorHandler").then((mod) => mod.default(audio));
+});
+
+async function getRecommendations() {
+  const currentTitle = store.player.stream.title;
+  const title = encodeURIComponent(currentTitle);
+  const artist = encodeURIComponent(
+    store.player.stream.author?.slice(0, -8) ?? "",
+  );
+  fetch(`${store.api}/similar?title=${title}&artist=${artist}&limit=10`)
+    .then((res) => res.json())
+    .then((data) =>
+      addToQueue(
+        data.map((item: TrackItem) => ({
+          ...item,
+          context: { src: "queue", id: `Similar to ${currentTitle}` },
+        })),
+      ),
+    )
+    .catch((e) =>
+      setStore((s) => {
+        s.snackbar = `Could not get recommendations for the track: ${e.message}`;
+      }),
+    );
+}
+
+/**
+ * Filter items based on configuration and state.
+ * By default blocks duplicates in queue/history and respects duration.
+ * Items with context.src === '' bypass these filters (manual user intent).
+ */
+function filterItemsByConfig(
+  items: TrackItem[],
+  options: {
+    ignoreList?: TrackItem[];
+  } = {},
+): TrackItem[] {
+  const historyIds = new Set(store.queue.history.map((i) => i.id));
+  const queueIds = new Set(store.queue.list.map((i) => i.id));
+  const ignoreIds = new Set(options.ignoreList?.map((i) => i.id) || []);
+  const currentId = store.player.stream.id;
+  const durationLimit = store.config.durationFilter
+    ? parseDuration(store.config.durationFilter)
+    : Infinity;
+
+  return items.filter((item) => {
+    if (!item.id) return false;
+
+    // Manual intent override: if src is exactly '', we allow it regardless of filters.
+    if (item.context?.src === "") return true;
+
+    return (
+      item.id !== currentId &&
+      !queueIds.has(item.id) &&
+      !historyIds.has(item.id) &&
+      !ignoreIds.has(item.id) &&
+      parseDuration(item.duration) < durationLimit
+    );
+  });
+}
+
+/**
+ * Main entry point for adding items to the queue.
+ */
+export function addToQueue(
+  items: TrackItem[],
+  options: {
+    replace?: boolean;
+    prepend?: boolean;
+  } = {},
+) {
+  // Items with context.src === '' bypass all config filters
+  let itemsToAdd = filterItemsByConfig(items);
+
+  setStore((s) => {
+    let combined = options.replace
+      ? itemsToAdd
+      : options.prepend
+        ? [...itemsToAdd, ...s.queue.list]
+        : [...s.queue.list, ...itemsToAdd];
+    if (combined.length > 1) {
+      if (s.config.persistentShuffle) combined = shuffle(combined);
+      if (s.config.authorGrouping) combined = groupQueueByAuthor(combined);
+    }
+    s.queue.list = combined;
+  });
+}
+
+export function groupQueueByAuthor(list: TrackItem[]): TrackItem[] {
+  if (list.length <= 1) return [...list];
+  const result: TrackItem[] = [];
+  const remaining = [...list];
+
+  while (remaining.length > 0) {
+    const current = remaining.shift()!;
+    result.push(current);
+    const currentNorm = normalizeAuthorKey(current.author);
+    if (currentNorm) {
+      for (let i = 0; i < remaining.length; i++) {
+        if (normalizeAuthorKey(remaining[i].author) === currentNorm) {
+          result.push(remaining.splice(i, 1)[0]);
+          i--;
+        }
+      }
+    }
+  }
+  return result;
+}
+
+export function totalQueueDuration(list: TrackItem[]): string {
+  if (list.length === 0) return "";
+  const totalSeconds = list.reduce(
+    (acc, item) => acc + parseDuration(item.duration),
+    0,
+  );
+  return convertSStoHHMMSS(totalSeconds);
+}
+
+let suggestionTimeout: ReturnType<typeof setTimeout> | undefined;
+let lastQuery = "";
+const DEBOUNCE_TIME = 400;
+
+function cancelPendingSuggestions() {
+  clearTimeout(suggestionTimeout);
+  store.search.suggestions.controller.abort();
+}
+
+/**
+ * Drops the dropdown for good. Aborting alone is not enough: the debounced fetch
+ * may not have started yet, so a pending timer would repopulate the list after a
+ * search has already been submitted.
+ */
+export function clearSuggestions() {
+  cancelPendingSuggestions();
+  lastQuery = "";
+  setStore((s) => {
+    s.search.suggestions.data = [];
+    s.search.suggestions.index = -1;
+  });
+}
+
+export function getSearchSuggestions(text: string) {
+  cancelPendingSuggestions();
+
+  if (text.length < 3) {
+    setStore((s) => {
+      s.search.suggestions.data = [];
+    });
+    lastQuery = "";
+    return;
+  }
+
+  if (text === lastQuery) return;
+
+  suggestionTimeout = setTimeout(() => {
+    lastQuery = text;
+    const newController = new AbortController();
+    setStore((s) => {
+      s.search.page = 1;
+      s.search.suggestions.index = -1;
+      s.search.suggestions.controller = newController;
+    });
+
+    const isMusic = ["song", "artist", "album"].includes(
+      store.config.searchFilter,
+    );
+    const url = `/search-suggestions?q=${encodeURIComponent(text)}&music=${isMusic}`;
+
+    fetch(url, { signal: newController.signal })
+      .then((res) => res.json() as Promise<string[]>)
+      .then((data) => {
+        // A resolved-but-aborted response can still land here, so confirm this
+        // is still the active request before repopulating the dropdown.
+        if (store.search.suggestions.controller !== newController) return;
+        setStore((s) => {
+          s.search.suggestions.data = data;
+        });
+      })
+      .catch((e) => {
+        if (e.name === "AbortError") return;
+        setStore((s) => {
+          s.snackbar = e.message;
+          s.search.suggestions.data = [];
+        });
+      });
+  }, DEBOUNCE_TIME);
+}
+
+export async function getSearchResults(force = false) {
+  const { query, results, isLoading } = store.search;
+  const { searchFilter } = store.config;
+
+  if (!query || (isLoading && !force)) return;
+  if (!force && results.length > 0) return;
+
+  setStore((s) => {
+    s.search.isLoading = true;
+  });
+  clearSuggestions();
+  store.search.observer.disconnect();
+
+  const lc = query.trim().toLowerCase();
+
+  if (
+    store.config.saveRecentSearches &&
+    lc &&
+    !lc.includes(" ") &&
+    !lc.includes(",")
+  ) {
+    setStore((s) => {
+      const next = s.drawer.recentSearches.filter((item) => item !== lc);
+      next.push(lc);
+      while (next.length > 7) next.shift();
+      s.drawer.recentSearches = next;
+    });
+  }
+
+  const url = `${store.api}/search?q=${encodeURIComponent(query)}&f=${searchFilter}`;
+
+  fetch(url)
+    .then((res) => res.json() as Promise<(YTItem | YTListItem)[]>)
+    .then((data) => {
+      setStore((s) => {
+        s.search.results = data;
+      });
+    })
+    .catch((e) => {
+      setStore((s) => {
+        s.snackbar = e.message;
+        s.search.results = [];
+      });
+    })
+    .finally(() => {
+      setStore((s) => {
+        s.search.isLoading = false;
+      });
+    });
+
+  updateParam("q", query);
+  updateParam("f", searchFilter === "all" ? "" : searchFilter);
+}
+
 export async function getList(
   id: string,
   type: "playlist" | "channel" | "album" | "artist",
   all?: boolean,
 ) {
-  setListStore((s) => {
-    s.hasContinuation = false;
-    s.isLoading = true;
-    s.id = id;
+  setStore((s) => {
+    s.list.hasContinuation = false;
+    s.list.isLoading = true;
+    s.list.id = id;
     if (type === "album") {
-      s.type = "album";
+      s.list.type = "album";
     }
   });
   openSubView("list");
-  navStore.list.ref?.scrollIntoView({ behavior: "smooth" });
+  store.nav.list.ref?.scrollIntoView({ behavior: "smooth" });
 
   if (!all) updateParam(type, id);
 
@@ -908,14 +962,14 @@ export async function getList(
     const libraryAlbums = getLibraryAlbums();
     const savedAlbum = libraryAlbums.find((a) => a.id === id);
     if (savedAlbum) {
-      setListStore((s) => {
-        s.img = savedAlbum.img;
-        s.id = id;
-        s.url = id;
-        s.type = "album";
-        s.name = savedAlbum.name;
-        s.author = savedAlbum.author;
-        s.list = [];
+      setStore((s) => {
+        s.list.img = savedAlbum.img;
+        s.list.id = id;
+        s.list.url = id;
+        s.list.type = "album";
+        s.list.name = savedAlbum.name;
+        s.list.author = savedAlbum.author;
+        s.list.list = [];
       });
       // Continue to fetch from API to get fresh tracks
     }
@@ -931,13 +985,13 @@ export async function getList(
     if (data.type === "artist") {
       const artist = data as YTArtistItem;
       const contextId = "Artist - " + artist.name;
-      setListStore((s) => {
-        s.name = contextId;
-        s.id = id;
-        s.type = "channels";
-        s.url = id;
-        s.img = artist.img;
-        s.list = (artist.items || []).map(
+      setStore((s) => {
+        s.list.name = contextId;
+        s.list.id = id;
+        s.list.type = "channels";
+        s.list.url = id;
+        s.list.img = artist.img;
+        s.list.list = (artist.items || []).map(
           (v) =>
             ({
               ...v,
@@ -945,8 +999,8 @@ export async function getList(
               context: { src: "channels" as const, id: contextId },
             }) as YTItem,
         );
-        s.artistAlbums = artist.albums || [];
-        s.artistEps = artist.eps || [];
+        s.list.artistAlbums = artist.albums || [];
+        s.list.artistEps = artist.eps || [];
       });
     } else {
       const listData = data as YTPlaylistItem | YTChannelItem | YTAlbumItem;
@@ -959,27 +1013,28 @@ export async function getList(
 
       const playlistImg = pickImage(
         listData.img,
-        listStore.img,
+        store.list.img,
         listData.items?.[0]?.id,
       );
 
-      setListStore((s) => {
-        s.name = listData.name;
-        s.img = listType === "playlists" ? playlistImg : listData.img || s.img;
-        s.id = id;
-        s.author =
+      setStore((s) => {
+        s.list.name = listData.name;
+        s.list.img =
+          listType === "playlists" ? playlistImg : listData.img || s.list.img;
+        s.list.id = id;
+        s.list.author =
           "author" in listData
             ? (listData as YTPlaylistItem | YTAlbumItem).author || ""
             : listData.name;
-        s.type = listType;
-        s.url = id;
-        s.hasContinuation =
+        s.list.type = listType;
+        s.list.url = id;
+        s.list.hasContinuation =
           "hasContinuation" in listData
             ? Boolean((listData as YTPlaylistItem).hasContinuation)
             : false;
-        s.artistAlbums = [];
-        s.artistEps = [];
-        s.list = (listData.items || []).map(
+        s.list.artistAlbums = [];
+        s.list.artistEps = [];
+        s.list.list = (listData.items || []).map(
           (v) =>
             ({
               ...v,
@@ -999,29 +1054,29 @@ export async function getList(
     resetList();
   }
 
-  setListStore((s) => {
-    s.isLoading = false;
+  setStore((s) => {
+    s.list.isLoading = false;
   });
 }
 
 export function resetList() {
-  if (navStore.active === "list") {
+  if (store.nav.active === "list") {
     openSubView("search");
   }
-  listStore.observer.disconnect();
+  store.list.observer.disconnect();
 
   updateParam("collection");
   updateParam("playlist");
   updateParam("channel");
   updateParam("artist");
   updateParam("album");
-  setListStore((s) => {
-    Object.assign(s, createListInitialState());
+  setStore((s) => {
+    Object.assign(s.list, createListInitialState());
   });
 }
 
 export function loadAll() {
-  const { id, type } = listStore;
+  const { id, type } = store.list;
   if (type === "playlists") {
     getList(id, "playlist", true);
   }

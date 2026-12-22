@@ -1,5 +1,4 @@
-import { navStore, openSubView, t, getList } from "@stores";
-import { drawer } from "@config";
+import { store, openSubView, t, getList } from "@stores";
 import { fetchCollection } from "@modules/library";
 
 export default function NavBar() {
@@ -7,10 +6,10 @@ export default function NavBar() {
     <nav class="app-navbar">
       <i
         aria-label={t("nav_queue")}
-        class={["ri-order-play-fill", { on: navStore.active === "queue" }]}
+        class={["ri-order-play-fill", { on: store.nav.active === "queue" }]}
         onClick={() => {
-          if (navStore.active === "queue") {
-            navStore.queue.ref?.scrollIntoView({ behavior: "smooth" });
+          if (store.nav.active === "queue") {
+            store.nav.queue.ref?.scrollIntoView({ behavior: "smooth" });
           } else {
             openSubView("queue");
           }
@@ -20,12 +19,12 @@ export default function NavBar() {
       <i
         aria-label={t("nav_search")}
         class={[
-          "ri-search-2-" + (navStore.active === "search" ? "fill" : "line"),
-          { on: navStore.active === "search" },
+          "ri-search-2-" + (store.nav.active === "search" ? "fill" : "line"),
+          { on: store.nav.active === "search" },
         ]}
         onClick={() => {
-          if (navStore.active === "search") {
-            navStore.search.ref?.scrollIntoView({ behavior: "smooth" });
+          if (store.nav.active === "search") {
+            store.nav.search.ref?.scrollIntoView({ behavior: "smooth" });
           } else {
             openSubView("search");
           }
@@ -36,12 +35,12 @@ export default function NavBar() {
         aria-label={t("nav_library")}
         class={[
           "ri-archive-stack-" +
-            (navStore.active === "library" ? "fill" : "line"),
-          { on: navStore.active === "library" },
+            (store.nav.active === "library" ? "fill" : "line"),
+          { on: store.nav.active === "library" },
         ]}
         onClick={() => {
-          if (navStore.active === "library") {
-            navStore.library.ref?.scrollIntoView({ behavior: "smooth" });
+          if (store.nav.active === "library") {
+            store.nav.library.ref?.scrollIntoView({ behavior: "smooth" });
           } else {
             openSubView("library");
           }
@@ -52,13 +51,13 @@ export default function NavBar() {
         aria-label={t("nav_list")}
         class={[
           "ri-play-list-2-fill nav-list-btn",
-          { on: navStore.active === "list" },
+          { on: store.nav.active === "list" },
         ]}
         onClick={() => {
-          if (navStore.active === "list") {
-            navStore.list.ref?.scrollIntoView({ behavior: "smooth" });
-          } else if (drawer.lastList) {
-            const { id, type, shared } = drawer.lastList;
+          if (store.nav.active === "list") {
+            store.nav.list.ref?.scrollIntoView({ behavior: "smooth" });
+          } else if (store.drawer.lastList) {
+            const { id, type, shared } = store.drawer.lastList;
             if (type === "collection") fetchCollection(id, shared);
             else getList(id, type as any);
           } else {

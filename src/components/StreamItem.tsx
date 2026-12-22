@@ -6,19 +6,9 @@ import {
   isTopicAuthor,
   stripTopic,
 } from "@utils";
-import { config } from "@config";
+import { store, setStore } from "@stores";
 import { removeFromCollection, getCollectionItems } from "@modules/library";
 import { player } from "@modules/playback";
-import {
-  setStore,
-  queueStore,
-  setQueueStore,
-  listStore,
-  navStore,
-  setNavStore,
-  playerStore,
-  setPlayerStore,
-} from "@stores";
 import { getCachedThumbnailUrl } from "@modules/audioCache";
 
 export default function (
@@ -38,7 +28,7 @@ export default function (
   },
 ) {
   const isAlbum =
-    data.context?.id.startsWith("MPREb") || listStore.type === "album";
+    data.context?.id.startsWith("MPREb") || store.list.type === "album";
   const isFromArtist = data.context?.id?.startsWith("Artist - ");
   const isMusic = isTopicAuthor(data.author);
   const music =
@@ -48,7 +38,7 @@ export default function (
     (data.context?.src === "queue" && isMusic);
 
   const [getImage, setImage] = createSignal(
-    config.loadImage && !isAlbum
+    store.config.loadImage && !isAlbum
       ? generateImageUrl(data.img || data.id, "mq", music)
       : "",
   );
@@ -115,7 +105,7 @@ export default function (
     });
   }
 
-  if (config.loadImage && !isAlbum) {
+  if (store.config.loadImage && !isAlbum) {
     getCachedThumbnailUrl(data.id, music).then((cached) => {
       if (cached) setImage(cached);
     });
@@ -126,7 +116,7 @@ export default function (
       class={[
         "streamItem card card--interactive",
         {
-          ravel: config.loadImage && !isAlbum,
+          ravel: store.config.loadImage && !isAlbum,
           marked: data.mark?.get(data.id),
           delete: data.removeMode,
         },
@@ -137,14 +127,14 @@ export default function (
         e.preventDefault();
 
         if (data.removeMode) {
-          setQueueStore((s) => {
-            const index = s.list.findIndex(
+          setStore((s) => {
+            const index = s.queue.list.findIndex(
               (item) =>
                 item.id === data.id &&
                 item.context?.id === data.context?.id &&
                 item.context?.src === data.context?.src,
             );
-            if (index !== -1) s.list.splice(index, 1);
+            if (index !== -1) s.queue.list.splice(index, 1);
           });
           return;
         }
@@ -155,14 +145,14 @@ export default function (
         }
 
         if (!e.target.classList.contains("ri-more-2-fill")) {
-          if (playerStore.stream.id) {
-            setQueueStore((s) => {
-              s.history.unshift({ ...playerStore.stream });
+          if (store.player.stream.id) {
+            setStore((s) => {
+              s.queue.history.unshift({ ...s.player.stream });
             });
           }
 
-          setPlayerStore((s) => {
-            s.stream = {
+          setStore((s) => {
+            s.player.stream = {
               id: data.id,
               title: data.title,
               author: data.author || "",
@@ -170,7 +160,7 @@ export default function (
               authorId: data.authorId || "",
               ...(data.albumId ? { albumId: data.albumId } : {}),
             };
-            s.context = {
+            s.player.context = {
               id: data.context?.id || "",
               src: data.context?.src || "",
             };
@@ -179,15 +169,15 @@ export default function (
           const isPortrait = matchMedia("(orientation:portrait)").matches;
 
           if (isPortrait) {
-            setNavStore((s) => {
-              s.player.state = Boolean(config.watchMode);
+            setStore((s) => {
+              s.nav.player.state = Boolean(store.config.watchMode);
             });
 
-            if (config.watchMode) navStore.player.ref?.scrollIntoView();
+            if (store.config.watchMode) store.nav.player.ref?.scrollIntoView();
           }
 
           if (
-            config.contextualFill &&
+            store.config.contextualFill &&
             (data.context?.src === "collection" ||
               data.context?.src === "playlists") &&
             data.context?.id !== "history"
@@ -195,7 +185,7 @@ export default function (
             const collectionItems =
               data.context.src === "collection"
                 ? getCollectionItems(data.context.id)
-                : listStore.list;
+                : store.list.list;
             const currentIndex = collectionItems.findIndex(
               (item) => item.id === data.id,
             );
@@ -205,7 +195,7 @@ export default function (
               let right = currentIndex + 1;
               const len = collectionItems.length;
 
-              const historyIds = new Set(queueStore.history.map((i) => i.id));
+              const historyIds = new Set(store.queue.history.map((i) => i.id));
 
               while (left >= 0 || right < len) {
                 if (right < len) {
@@ -217,22 +207,22 @@ export default function (
                   if (!historyIds.has(item.id)) zigzagQueue.push(item);
                 }
               }
-              setQueueStore((s) => {
-                s.list = zigzagQueue;
+              setStore((s) => {
+                s.queue.list = zigzagQueue;
               });
             }
           }
 
           player(data.id);
 
-          setQueueStore((s) => {
-            const index = s.list.findIndex(
+          setStore((s) => {
+            const index = s.queue.list.findIndex(
               (item) =>
                 item.id === data.id &&
                 item.context?.id === data.context?.id &&
                 item.context?.src === data.context?.src,
             );
-            if (index !== -1) s.list.splice(index, 1);
+            if (index !== -1) s.queue.list.splice(index, 1);
           });
         } else {
           setStore((s) => {
@@ -250,7 +240,7 @@ export default function (
       }}
     >
       <span>
-        <Show when={!isAlbum && config.loadImage} fallback={data.duration}>
+        <Show when={!isAlbum && store.config.loadImage} fallback={data.duration}>
           <img
             crossorigin="anonymous"
             onError={handleThumbnailError}

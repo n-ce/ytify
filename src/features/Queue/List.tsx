@@ -1,20 +1,20 @@
 import { lazy } from "solid-js";
-import { queueStore, setQueueStore, groupQueueByAuthor } from "@stores";
-import { config } from "@config";
+import { store, setStore, groupQueueByAuthor } from "@stores";
 import StreamItem from "@components/StreamItem";
 
 const SortableList = lazy(() => import("@modules/sortable"));
 
-export default function () {
+export default function (props: { removeMode: boolean }) {
   return (
     <div id="queuelist">
       <SortableList
-        items={queueStore.list}
+        items={store.queue.list}
         setItems={(items: TrackItem[]) => {
           let newList = items;
-          if (config.authorGrouping) newList = groupQueueByAuthor(newList);
-          setQueueStore((s) => {
-            s.list = newList;
+          if (store.config.authorGrouping)
+            newList = groupQueueByAuthor(newList);
+          setStore((s) => {
+            s.queue.list = newList;
           });
         }}
         idField="id"
@@ -30,7 +30,7 @@ export default function () {
             authorId={item.authorId}
             type="video"
             draggable={true}
-            removeMode={queueStore.removeMode}
+            removeMode={props.removeMode}
             context={item.context}
             inQueue={true}
           />

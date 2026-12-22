@@ -1,12 +1,4 @@
-import {
-  playerStore,
-  setPlayerStore,
-  setStore,
-  store,
-  t,
-  updateParam,
-} from "@stores";
-import { config } from "@config";
+import { setStore, store, t, updateParam } from "@stores";
 import {
   convertSStoHHMMSS,
   generateImageUrl,
@@ -23,16 +15,16 @@ import { fetchSponsorSegments } from "@modules/sponsorBlock";
 
 export function proxyHandler(url: string, prefetch?: boolean) {
   const isVideo = Boolean(document.querySelector("video"));
-  const useProxy = isTopicAuthor(playerStore.stream.author) && !isVideo;
+  const useProxy = isTopicAuthor(store.player.stream.author) && !isVideo;
 
   if (!prefetch)
-    setPlayerStore((s) => {
-      s.status = t("player_audiostreams_insert");
+    setStore((s) => {
+      s.player.status = t("player_audiostreams_insert");
     });
 
   const link = new URL(url);
   const origin = link.origin;
-  const proxy = playerStore.proxy;
+  const proxy = store.player.proxy;
 
   return useProxy && proxy && !url.includes("&fallback")
     ? url.replace(origin, proxy)
@@ -40,19 +32,19 @@ export function proxyHandler(url: string, prefetch?: boolean) {
 }
 
 export async function quickSwitch() {
-  const { audio, stream, playbackState } = playerStore;
+  const { audio, stream, playbackState } = store.player;
   if (!stream.id) return;
   if (playbackState === "playing") audio.pause();
   const timeOfSwitch = audio.currentTime;
   await player(stream.id);
-  setPlayerStore((s) => {
-    s.currentTime = timeOfSwitch;
+  setStore((s) => {
+    s.player.currentTime = timeOfSwitch;
   });
   audio.play();
 }
 
 async function preferredStream(audioStreams: AudioStream[]) {
-  const preferedCodec = (await playerStore.supportsOpus) ? "opus" : "aac";
+  const preferedCodec = (await store.player.supportsOpus) ? "opus" : "aac";
 
   const itags = {
     worst: {
@@ -71,7 +63,7 @@ async function preferredStream(audioStreams: AudioStream[]) {
       opus: [251],
       aac: [140],
     },
-  }[config.quality || "medium"][preferedCodec];
+  }[store.config.quality || "medium"][preferedCodec];
   let stream!: AudioStream;
   for (const itag of itags) {
     if (stream?.url) continue;
@@ -85,7 +77,7 @@ async function preferredStream(audioStreams: AudioStream[]) {
 function handleXtags(audioStreams: AudioStream[]) {
   const isDRC = (url: string) => url.includes("drc%3D1");
   const useDRC =
-    config.stableVolume && Boolean(audioStreams.find((a) => isDRC(a.url)));
+    store.config.stableVolume && Boolean(audioStreams.find((a) => isDRC(a.url)));
   const isOriginal = (a: { url: string }) => !a.url.includes("acont%3Ddubbed");
 
   return audioStreams
@@ -94,29 +86,29 @@ function handleXtags(audioStreams: AudioStream[]) {
 }
 
 export async function applyMetadata(data: TrackItem) {
-  setPlayerStore((s) => {
-    s.stream = data;
+  setStore((s) => {
+    s.player.stream = data;
   });
 
   let music = false;
-  let authorText = stripTopic(playerStore.stream.author);
+  let authorText = stripTopic(store.player.stream.author);
   if (isTopicAuthor(data.author)) {
     music = true;
   }
 
-  setPlayerStore((s) => {
-    s.isMusic = music;
+  setStore((s) => {
+    s.player.isMusic = music;
   });
 
-  if (music && playerStore.saveProgress) {
-    setPlayerStore((s) => {
-      s.saveProgress = false;
+  if (music && store.player.saveProgress) {
+    setStore((s) => {
+      s.player.saveProgress = false;
     });
     updateParam("t");
     updateParam("s");
   }
 
-  if (config.sponsorblock && data.id) {
+  if (store.config.sponsorblock && data.id) {
     // fetchSponsorSegments clears previous segments and skips "- Topic" items.
     fetchSponsorSegments(data.id, data.author);
   }
@@ -124,7 +116,7 @@ export async function applyMetadata(data: TrackItem) {
   const metadataObj: MediaMetadataInit = {
     title: data.title,
     artist: authorText,
-    album: playerStore.context.src,
+    album: store.player.context.src,
   };
 
   let img = generateImageUrl(data.id, "maxres", music);
@@ -133,9 +125,9 @@ export async function applyMetadata(data: TrackItem) {
     if (cachedThumb) img = cachedThumb;
   } catch {}
 
-  if (config.loadImage) {
-    setPlayerStore((s) => {
-      s.mediaArtwork = img;
+  if (store.config.loadImage) {
+    setStore((s) => {
+      s.player.mediaArtwork = img;
     });
     metadataObj.artwork = [
       { src: img, sizes: "96x96" },
@@ -161,7 +153,7 @@ export async function applyMetadata(data: TrackItem) {
   if (rawAuthor === "release - topic" || rawAuthor === "release") {
     import("@modules/metadataFixer").then(async (m) => {
       const fixed = await m.fixSingleTrack(data);
-      if (fixed.author !== data.author && playerStore.stream.id === data.id) {
+      if (fixed.author !== data.author && store.player.stream.id === data.id) {
         applyMetadata(fixed);
         const tracks = getTracksMap();
         if (tracks[data.id]) {
@@ -183,22 +175,22 @@ async function applyAudioStreams(
   prefetchNode?: HTMLAudioElement,
 ) {
   if (!prefetchNode)
-    setPlayerStore((s) => {
-      s.status = t("player_audiostreams_setup");
+    setStore((s) => {
+      s.player.status = t("player_audiostreams_setup");
     });
 
   const noOfBitrates = audioStreams.length;
 
   if (!noOfBitrates) {
-    setPlayerStore((s) => {
-      s.status = t("player_audiostreams_null");
-      s.playbackState = "none";
+    setStore((s) => {
+      s.player.status = t("player_audiostreams_null");
+      s.player.playbackState = "none";
     });
     return;
   }
 
   const stream = await preferredStream(handleXtags(audioStreams));
-  const target = prefetchNode || playerStore.audio;
+  const target = prefetchNode || store.player.audio;
   delete target.dataset.retried;
   target.src = proxyHandler(stream.url, Boolean(prefetchNode));
 }
@@ -211,7 +203,7 @@ export async function player(id?: string) {
 
   if (!id) return;
 
-  const enforceVideo = !playerStore.isMusic && playerStore.isWatching;
+  const enforceVideo = !store.player.isMusic && store.player.isWatching;
 
   if (!enforceVideo) {
     try {
@@ -219,7 +211,7 @@ export async function player(id?: string) {
       const cachedUrl = await getCachedOpusUrl(id);
       if (cachedUrl) {
         const tracks = getTracksMap();
-        const track = tracks[id] || playerStore.stream;
+        const track = tracks[id] || store.player.stream;
         if (track?.title) {
           await applyMetadata({
             id,
@@ -228,17 +220,17 @@ export async function player(id?: string) {
             duration: track.duration,
             authorId: track.authorId,
           });
-        } else if (config.sponsorblock) {
-          fetchSponsorSegments(id, playerStore.stream.author);
+        } else if (store.config.sponsorblock) {
+          fetchSponsorSegments(id, store.player.stream.author);
         }
 
-        delete playerStore.audio.dataset.retried;
-        playerStore.audio.src = cachedUrl;
-        setPlayerStore((s) => {
-          s.playbackState = "playing";
-          s.status = "";
+        delete store.player.audio.dataset.retried;
+        store.player.audio.src = cachedUrl;
+        setStore((s) => {
+          s.player.playbackState = "playing";
+          s.player.status = "";
         });
-        playerStore.audio.play().catch(() => {});
+        store.player.audio.play().catch(() => {});
         return;
       }
     } catch (e) {
@@ -248,9 +240,9 @@ export async function player(id?: string) {
       );
     }
 
-    setPlayerStore((s) => {
-      s.playbackState = "loading";
-      s.status = "Loading Audio...";
+    setStore((s) => {
+      s.player.playbackState = "loading";
+      s.player.status = "Loading Audio...";
     });
   }
 
@@ -258,7 +250,7 @@ export async function player(id?: string) {
     setStore((s) => {
       s.useSaavn = true;
     });
-  else if (isTopicAuthor(playerStore.stream.author) && !streamCache.get(id))
+  else if (isTopicAuthor(store.player.stream.author) && !streamCache.get(id))
     return import("../modules/jioSaavn").then((mod) => mod.default());
 
   const getStreamData = await import("@modules/getStreamData").then(
@@ -267,17 +259,17 @@ export async function player(id?: string) {
   const data = await getStreamData(id, playerAbortController.signal);
 
   if (data && "adaptiveFormats" in data)
-    setPlayerStore((s) => {
-      s.data = data;
-      s.fullDuration = data.lengthSeconds;
+    setStore((s) => {
+      s.player.data = data;
+      s.player.fullDuration = data.lengthSeconds;
     });
   else {
     const errorData = data as Record<"error" | "message", string>;
     const status =
       errorData.message || errorData.error || "Loading Audio Failed";
-    setPlayerStore((s) => {
-      s.playbackState = "none";
-      s.status = status;
+    setStore((s) => {
+      s.player.playbackState = "none";
+      s.player.status = status;
     });
     setStore((s) => {
       s.snackbar = status;
@@ -301,14 +293,14 @@ export async function player(id?: string) {
       .sort((a, b) => parseInt(a.bitrate) - parseInt(b.bitrate)),
   );
 
-  if (config.similarContent && !enforceVideo)
+  if (store.config.similarContent && !enforceVideo)
     import("@modules/enqueueRelatedStreams").then((mod) =>
       mod.default(invidiousData.recommendedVideos),
     );
 
   // related streams imported into discovery after 1min 40seconds, short streams are naturally filtered out
 
-  if (config.discover)
+  if (store.config.discover)
     import("@modules/setDiscoveries").then((mod) => {
       setTimeout(() => {
         mod.default(id, invidiousData.recommendedVideos);

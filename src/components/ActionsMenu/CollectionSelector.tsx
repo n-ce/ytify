@@ -1,4 +1,4 @@
-import { config } from "@config";
+import { store, t } from "@stores";
 import {
   addToCollection,
   CACHED_COLLECTION,
@@ -7,7 +7,6 @@ import {
   getCollectionsKeys,
   removeFromCollection,
 } from "@modules/library";
-import { t } from "@stores";
 import { For, Show } from "solid-js";
 
 export default function (_: { close?: () => void; data: TrackItem[] }) {
@@ -47,7 +46,7 @@ export default function (_: { close?: () => void; data: TrackItem[] }) {
     }
 
     const keys =
-      config.cachingMode === "off"
+      store.config.cachingMode === "off"
         ? getCollectionsKeys()
         : [...getCollectionsKeys(), CACHED_COLLECTION];
 

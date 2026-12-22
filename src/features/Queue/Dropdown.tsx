@@ -1,13 +1,12 @@
 import "./Queue.css";
 import {
+  store,
   setStore,
+  setConfig,
   t,
   addToQueue,
-  queueStore,
-  setQueueStore,
   groupQueueByAuthor,
 } from "@stores";
-import { config, setConfig } from "@config";
 
 export default function Dropdown() {
   return (
@@ -17,29 +16,23 @@ export default function Dropdown() {
       </summary>
       <ul class="queuetools" onClick={(e) => e.stopPropagation()}>
         <li
-          class={{ on: config.persistentShuffle }}
-          onClick={(e) => {
-            const val = !config.persistentShuffle;
-            setConfig("persistentShuffle", val);
-            (e.currentTarget as HTMLElement).classList.toggle("on");
+          class={{ on: store.config.persistentShuffle }}
+          onClick={() => {
+            setConfig("persistentShuffle", !store.config.persistentShuffle);
           }}
         >
           {t("queue_persistent_shuffle")}
         </li>
 
         <li
-          class={{ on: Boolean(config.durationFilter) }}
-          onClick={(e) => {
-            const val = config.durationFilter
+          class={{ on: Boolean(store.config.durationFilter) }}
+          onClick={() => {
+            const val = store.config.durationFilter
               ? ""
               : prompt("Enter duration limit (e.g. 10:00)", "10:00");
             if (val !== null) {
               setConfig("durationFilter", val);
-              addToQueue(queueStore.list, { replace: true });
-              (e.currentTarget as HTMLElement).classList.toggle(
-                "on",
-                Boolean(val),
-              );
+              addToQueue(store.queue.list, { replace: true });
             }
           }}
         >
@@ -47,37 +40,34 @@ export default function Dropdown() {
         </li>
 
         <li
-          class={{ on: config.similarContent }}
-          onClick={(e) => {
-            setConfig("similarContent", !config.similarContent);
+          class={{ on: store.config.similarContent }}
+          onClick={() => {
+            setConfig("similarContent", !store.config.similarContent);
             setStore((s) => {
               s.snackbar = t("queue_change_notification");
             });
-            (e.currentTarget as HTMLElement).classList.toggle("on");
           }}
         >
           {t("queue_similar_content")}
         </li>
 
         <li
-          class={{ on: config.contextualFill }}
-          onClick={(e) => {
-            setConfig("contextualFill", !config.contextualFill);
-            (e.currentTarget as HTMLElement).classList.toggle("on");
+          class={{ on: store.config.contextualFill }}
+          onClick={() => {
+            setConfig("contextualFill", !store.config.contextualFill);
           }}
         >
           {t("queue_contextual_fill")}
         </li>
 
         <li
-          class={{ on: config.authorGrouping }}
-          onClick={(e) => {
-            const authorGrouping = !config.authorGrouping;
+          class={{ on: store.config.authorGrouping }}
+          onClick={() => {
+            const authorGrouping = !store.config.authorGrouping;
             setConfig("authorGrouping", authorGrouping);
-            (e.currentTarget as HTMLElement).classList.toggle("on");
             if (authorGrouping) {
-              setQueueStore((s) => {
-                s.list = groupQueueByAuthor(s.list);
+              setStore((s) => {
+                s.queue.list = groupQueueByAuthor(s.queue.list);
               });
             }
           }}
@@ -87,9 +77,9 @@ export default function Dropdown() {
 
         <li
           onClick={() => {
-            setQueueStore((s) => {
-              s.list = [];
-              s.history = [];
+            setStore((s) => {
+              s.queue.list = [];
+              s.queue.history = [];
             });
           }}
         >

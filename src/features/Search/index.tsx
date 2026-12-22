@@ -2,7 +2,7 @@ import { onSettled, Show, lazy } from "solid-js";
 import "./Search.css";
 import Results from "./Results";
 import Input from "./Input";
-import { searchStore, t, setNavStore } from "@stores";
+import { store, setStore, t } from "@stores";
 import Filters from "./Filters";
 import HeaderNav from "@components/HeaderNav";
 import HeaderActions from "@components/HeaderActions";
@@ -13,8 +13,8 @@ export default function () {
   let searchRef!: HTMLElement;
 
   onSettled(() => {
-    setNavStore((s) => {
-      s.search.ref = searchRef;
+    setStore((s) => {
+      s.nav.search.ref = searchRef;
     });
     searchRef.scrollIntoView();
   });
@@ -32,7 +32,7 @@ export default function () {
       </form>
 
       <Show
-        when={searchStore.query || searchStore.results.length > 0}
+        when={store.search.query || store.search.results.length > 0}
         fallback={<About />}
       >
         <Results />

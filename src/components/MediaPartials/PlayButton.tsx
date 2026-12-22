@@ -1,4 +1,4 @@
-import { playerStore, t } from "@stores";
+import { store, t } from "@stores";
 
 export default function () {
   const icons = {
@@ -10,10 +10,10 @@ export default function () {
 
   return (
     <button
-      class={icons[playerStore.playbackState]}
+      class={icons[store.player.playbackState]}
       id="playButton"
       onClick={() => {
-        const { stream, playbackState, audio } = playerStore;
+        const { stream, playbackState, audio } = store.player;
         if (stream.id && playbackState === "playing") audio.pause();
         else audio.play();
       }}

@@ -1,4 +1,4 @@
-import { setStore, playerStore, setPlayerStore } from "@stores";
+import { store, setStore } from "@stores";
 import { streamCache } from "./audioCache";
 
 export default function (
@@ -6,7 +6,7 @@ export default function (
   prefetch = "",
 ) {
   audio.pause();
-  const { proxy } = playerStore;
+  const { proxy } = store.player;
 
   if (!audio.src || audio.src === location.href) return;
 
@@ -15,15 +15,15 @@ export default function (
   const isAlreadyProxy =
     url.origin === proxy || audio.dataset.retried === "true";
 
-  const id = prefetch || playerStore.stream.id;
+  const id = prefetch || store.player.stream.id;
 
   if (isFallback) {
-    if (!playerStore.isWatching && !prefetch) {
+    if (!store.player.isWatching && !prefetch) {
       setStore((s) => {
         s.snackbar = "Error 403 : Unauthenticated Stream";
       });
-      setPlayerStore((s) => {
-        s.playbackState = "none";
+      setStore((s) => {
+        s.player.playbackState = "none";
       });
     }
     streamCache.remove(id);
@@ -32,9 +32,9 @@ export default function (
 
   if (!proxy || isAlreadyProxy) {
     if (!prefetch) {
-      setPlayerStore((s) => {
-        s.playbackState = "none";
-        s.status = "Streaming Failed EA";
+      setStore((s) => {
+        s.player.playbackState = "none";
+        s.player.status = "Streaming Failed EA";
       });
       setStore((s) => {
         s.snackbar = "Streaming Failed EA";
@@ -52,9 +52,9 @@ export default function (
     audio.dataset.retried = "true";
     audio.src = newSrc;
   } else if (!prefetch) {
-    setPlayerStore((s) => {
-      s.playbackState = "none";
-      s.status = "Streaming Failed EB";
+    setStore((s) => {
+      s.player.playbackState = "none";
+      s.player.status = "Streaming Failed EB";
     });
     streamCache.remove(id);
   }

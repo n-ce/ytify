@@ -1,4 +1,4 @@
-import { playerStore } from "@stores";
+import { store } from "@stores";
 import { hostResolver } from "@utils";
 
 export default function () {
@@ -6,13 +6,13 @@ export default function () {
     <div class="mediaDetails">
       <a
         id="title"
-        href={hostResolver(`/watch?v=${playerStore.stream.id}`)}
+        href={hostResolver(`/watch?v=${store.player.stream.id}`)}
         target="_blank"
       >
-        {playerStore.status || playerStore.stream.title}
+        {store.player.status || store.player.stream.title}
       </a>
       <p id="author">
-        {playerStore.stream.author?.replace("- Topic", "") ?? ""}
+        {store.player.stream.author?.replace("- Topic", "") ?? ""}
       </p>
     </div>
   );

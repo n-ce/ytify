@@ -1,4 +1,4 @@
-import { config } from "@config";
+import { store, setStore, t } from "@stores";
 import {
   CACHED_COLLECTION,
   getTracksMap,
@@ -7,7 +7,6 @@ import {
   rehydrateStores,
 } from "@modules/library";
 import { getCachedTrackIdsSync } from "@modules/audioCache";
-import { store, setStore, t } from "@stores";
 import {
   lsGet,
   lsGetJSON,
@@ -329,10 +328,10 @@ export async function runSync(
     return { success: false, message: `${t("sync_failed")} ${message}` };
   } finally {
     isSyncing = false;
-    if (syncQueued && config.dbsync) {
+    if (syncQueued && store.config.dbsync) {
       syncQueued = false;
       setTimeout(() => {
-        if (config.dbsync) runSync(config.dbsync);
+        if (store.config.dbsync) runSync(store.config.dbsync);
       }, 5000);
     }
   }
@@ -485,10 +484,10 @@ function applyDelta(
 let syncTimeout: NodeJS.Timeout | null = null;
 
 export function scheduleSync() {
-  if (!config.dbsync) return;
+  if (!store.config.dbsync) return;
   if (syncTimeout) clearTimeout(syncTimeout);
   syncTimeout = setTimeout(() => {
-    runSync(config.dbsync!);
+    runSync(store.config.dbsync!);
     syncTimeout = null;
   }, 30 * 1000);
 }
@@ -517,10 +516,10 @@ export function initSyncLifecycle() {
   lifecycleInitialized = true;
 
   const onVisibleOrFocused = () => {
-    if (document.visibilityState === "visible" && config.dbsync) {
+    if (document.visibilityState === "visible" && store.config.dbsync) {
       const now = Date.now();
       if (now - lastSyncTime > 30 * 1000) {
-        runSync(config.dbsync);
+        runSync(store.config.dbsync);
       }
     }
   };

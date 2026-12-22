@@ -1,15 +1,13 @@
 import { For, onSettled, Show } from "solid-js";
 import {
+  store,
+  setStore,
   clearSuggestions,
   getSearchResults,
   getSearchSuggestions,
-  playerStore,
-  searchStore,
-  setSearchStore,
   t,
 } from "@stores";
 import { idFromURL } from "@utils";
-import { config, drawer } from "@config";
 import { player } from "@modules/playback";
 
 export default function () {
@@ -23,10 +21,10 @@ export default function () {
   function textToSearch(text: string) {
     superInput.blur();
     clearSuggestions();
-    setSearchStore((s) => {
-      s.page = 1;
-      s.results = [];
-      s.query = text;
+    setStore((s) => {
+      s.search.page = 1;
+      s.search.results = [];
+      s.search.query = text;
     });
     getSearchResults(true);
   }
@@ -34,7 +32,7 @@ export default function () {
   return (
     <>
       <input
-        value={searchStore.query}
+        value={store.search.query}
         placeholder={t("search_placeholder")}
         type="search"
         ref={superInput}
@@ -48,7 +46,7 @@ export default function () {
             pastedText?.includes(separator),
           );
 
-          if (!config.searchBarLinkCapture) return;
+          if (!store.config.searchBarLinkCapture) return;
 
           if (!id && isBulk) {
             const array = pastedText
@@ -63,7 +61,7 @@ export default function () {
             return;
           }
 
-          if (id !== playerStore.stream.id) {
+          if (id !== store.player.stream.id) {
             player(id);
             return;
           }
@@ -76,21 +74,21 @@ export default function () {
         }}
         onFocus={() => {
           clearTimeout(blurTimeout);
-          if (searchStore.query) return;
-          setSearchStore((s) => {
-            s.suggestions.data = [...drawer.recentSearches].reverse();
+          if (store.search.query) return;
+          setStore((s) => {
+            s.search.suggestions.data = [...s.drawer.recentSearches].reverse();
           });
         }}
         onInput={async (e) => {
           const { value } = e.target;
-          setSearchStore((s) => {
-            s.query = value;
+          setStore((s) => {
+            s.search.query = value;
           });
 
           if (!value) {
             clearSuggestions();
-            setSearchStore((s) => {
-              s.suggestions.data = [...drawer.recentSearches].reverse();
+            setStore((s) => {
+              s.search.suggestions.data = [...s.drawer.recentSearches].reverse();
             });
             return;
           }
@@ -98,7 +96,7 @@ export default function () {
           getSearchSuggestions(value);
         }}
         onKeyDown={(e) => {
-          const { data, index } = searchStore.suggestions;
+          const { data, index } = store.search.suggestions;
 
           if (e.key === "Enter") {
             e.preventDefault();
@@ -107,14 +105,14 @@ export default function () {
           }
 
           if (e.key === "ArrowUp") {
-            setSearchStore((s) => {
-              s.suggestions.index = index === -1 ? data.length - 1 : index - 1;
+            setStore((s) => {
+              s.search.suggestions.index = index === -1 ? data.length - 1 : index - 1;
             });
           }
 
           if (e.key === "ArrowDown") {
-            setSearchStore((s) => {
-              s.suggestions.index = index === data.length ? -1 : index + 1;
+            setStore((s) => {
+              s.search.suggestions.index = index === data.length ? -1 : index + 1;
             });
           }
 
@@ -125,15 +123,15 @@ export default function () {
       />
       <Show
         when={
-          config.searchSuggestions && searchStore.suggestions.data.length > 0
+          store.config.searchSuggestions && store.search.suggestions.data.length > 0
         }
       >
         <ul class="suggestions">
-          <For each={searchStore.suggestions.data}>
+          <For each={store.search.suggestions.data}>
             {(item, index) => (
               <li
                 class={{
-                  hover: index() === searchStore.suggestions.index,
+                  hover: index() === store.search.suggestions.index,
                 }}
                 onMouseDown={(e) => {
                   e.preventDefault();

@@ -1,17 +1,16 @@
 import { onSettled, createEffect, For, createSignal, Show } from "solid-js";
 import "./Settings.css";
-import { setNavStore, t, setStore, updateLang, closeSubView } from "@stores";
-import { Selector } from "@components/Selector.tsx";
 import {
-  cachingMode,
-  config,
+  store,
+  t,
+  setStore,
+  updateLang,
+  closeSubView,
   setConfig,
   setPlayerBackground,
-  playerBackground,
-  PanelRatio,
-  type CachingMode,
-  type PlayerBackground,
-} from "@config";
+} from "@stores";
+import { PanelRatio, type CachingMode, type PlayerBackground } from "@config";
+import { Selector } from "@components/Selector.tsx";
 import {
   setCachingMode,
   deleteCollection,
@@ -26,8 +25,8 @@ export default function () {
   const isPWA = matchMedia("(display-mode: standalone)").matches;
 
   onSettled(() => {
-    setNavStore((s) => {
-      s.settings.ref = settingsSection;
+    setStore((s) => {
+      s.nav.settings.ref = settingsSection;
     });
     settingsSection.scrollIntoView();
   });
@@ -112,7 +111,7 @@ export default function () {
             onChange={(e) => {
               setConfig("shareAction", e.target.value as "play" | "watch");
             }}
-            value={config.shareAction}
+            value={store.config.shareAction}
           >
             <option value="play">{t("player_play_button")}</option>
             <option value="watch">{t("settings_pwa_watch")}</option>
@@ -130,7 +129,7 @@ export default function () {
             );
             quickSwitch();
           }}
-          value={config.quality}
+          value={store.config.quality}
         >
           <option value="worst">{t("settings_quality_worst")}</option>
           <option value="low">{t("settings_quality_low")}</option>
@@ -140,35 +139,35 @@ export default function () {
 
         <Toggle
           name="settings_stable_volume"
-          checked={Boolean(config.stableVolume)}
+          checked={Boolean(store.config.stableVolume)}
           onClick={() => {
-            setConfig("stableVolume", !config.stableVolume);
+            setConfig("stableVolume", !store.config.stableVolume);
             quickSwitch();
           }}
         />
 
         <Toggle
           name="settings_watchmode"
-          checked={Boolean(config.watchMode)}
+          checked={Boolean(store.config.watchMode)}
           onClick={() => {
-            setConfig("watchMode", config.watchMode ? "" : "144p");
+            setConfig("watchMode", store.config.watchMode ? "" : "144p");
           }}
         />
 
         <Toggle
           name="settings_sponsorblock"
-          checked={Boolean(config.sponsorblock)}
+          checked={Boolean(store.config.sponsorblock)}
           onClick={() => {
-            setConfig("sponsorblock", !config.sponsorblock);
+            setConfig("sponsorblock", !store.config.sponsorblock);
           }}
         />
 
         {/* Library Settings */}
         <Toggle
           name="settings_store_history"
-          checked={config.history}
+          checked={store.config.history}
           onClick={() => {
-            let configVal = !config.history;
+            let configVal = !store.config.history;
             if (!configVal) {
               const db = getCollection("history") || [];
               const count = db.length;
@@ -186,7 +185,7 @@ export default function () {
           label="settings_caching_mode"
           id="cachingModeSelector"
           onChange={(e) => setCachingMode(e.target.value as CachingMode)}
-          value={cachingMode()}
+          value={store.config.cachingMode}
         >
           <option value="auto">{t("settings_caching_mode_auto")}</option>
           <option value="on-demand">
@@ -198,17 +197,17 @@ export default function () {
         {/* Search Settings */}
         <Toggle
           name="settings_link_capturing"
-          checked={config.searchBarLinkCapture}
+          checked={store.config.searchBarLinkCapture}
           onClick={() => {
-            setConfig("searchBarLinkCapture", !config.searchBarLinkCapture);
+            setConfig("searchBarLinkCapture", !store.config.searchBarLinkCapture);
           }}
         />
 
         <Toggle
           name="settings_display_suggestions"
-          checked={config.searchSuggestions}
+          checked={store.config.searchSuggestions}
           onClick={() => {
-            setConfig("searchSuggestions", !config.searchSuggestions);
+            setConfig("searchSuggestions", !store.config.searchSuggestions);
             setStore((s) => {
               s.snackbar = t("settings_reload");
             });
@@ -217,18 +216,18 @@ export default function () {
 
         <Toggle
           name="settings_save_recent_searches"
-          checked={config.saveRecentSearches}
+          checked={store.config.saveRecentSearches}
           onClick={() => {
-            setConfig("saveRecentSearches", !config.saveRecentSearches);
+            setConfig("saveRecentSearches", !store.config.saveRecentSearches);
           }}
         />
 
         {/* Personalize Settings */}
         <Toggle
           name="settings_load_images"
-          checked={config.loadImage}
+          checked={store.config.loadImage}
           onClick={() => {
-            setConfig("loadImage", !config.loadImage);
+            setConfig("loadImage", !store.config.loadImage);
             setStore((s) => {
               s.snackbar = t("settings_reload");
             });
@@ -241,7 +240,7 @@ export default function () {
           onChange={(e) =>
             setPlayerBackground(e.target.value as PlayerBackground)
           }
-          value={playerBackground()}
+          value={store.config.playerBackground}
         >
           <option value="none">{t("settings_bg_none")}</option>
           <option value="frost">{t("settings_bg_frost")}</option>
@@ -258,7 +257,7 @@ export default function () {
             setConfig("panelRatio", val);
           }}
           id="panelRatioSelector"
-          value={config.panelRatio || "2:5"}
+          value={store.config.panelRatio || "2:5"}
         >
           <option value="1:1">1:1 (Equal)</option>
           <option value="2:3">2:3 (Compact Player)</option>
@@ -274,7 +273,7 @@ export default function () {
             themer();
             setConfig("theme", e.target.value as "auto" | "light" | "dark");
           }}
-          value={config.theme}
+          value={store.config.theme}
         >
           <option value="auto" selected>
             {t("settings_theming_scheme_system")}

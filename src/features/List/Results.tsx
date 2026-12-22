@@ -1,5 +1,5 @@
 import { Accessor, For, Show, lazy } from "solid-js";
-import { listStore, loadAll, setListStore, t } from "@stores";
+import { store, setStore, loadAll, t } from "@stores";
 import StreamItem from "@components/StreamItem";
 import { getCollection, metaUpdater, saveCollection } from "@modules/library";
 
@@ -15,15 +15,15 @@ export default function Results(_: {
   };
 }) {
   const items = () =>
-    _.items !== undefined ? _.items : (listStore.list as TrackItem[]);
+    _.items !== undefined ? _.items : (store.list.list as TrackItem[]);
 
   const handleReorder = (newList: TrackItem[]) => {
-    setListStore((s) => {
-      s.list = newList as YTItem[];
+    setStore((s) => {
+      s.list.list = newList as YTItem[];
     });
 
-    if (listStore.type === "collection") {
-      const collectionId = listStore.id;
+    if (store.list.type === "collection") {
+      const collectionId = store.list.id;
       const fullCollection = getCollection(collectionId);
 
       // Since we load from the beginning, newList represents the start of the collection
@@ -37,7 +37,7 @@ export default function Results(_: {
 
   return (
     <Show
-      when={!listStore.isLoading}
+      when={!store.list.isLoading}
       fallback={<i class="ri-loader-3-line loading-spinner"></i>}
     >
       <div class="listContainer">
@@ -51,8 +51,8 @@ export default function Results(_: {
                     ...item,
                     type: "video",
                     context: {
-                      id: listStore.name || listStore.id,
-                      src: listStore.type as Context,
+                      id: store.list.name || store.list.id,
+                      src: store.list.type as Context,
                     },
                   }}
                   draggable={false}
@@ -75,8 +75,8 @@ export default function Results(_: {
                   ...item,
                   type: "video",
                   context: {
-                    id: listStore.name || listStore.id,
-                    src: listStore.type as Context,
+                    id: store.list.name || store.list.id,
+                    src: store.list.type as Context,
                   },
                 }}
                 draggable={true}
@@ -86,7 +86,7 @@ export default function Results(_: {
           </SortableList>
         </Show>
         <Show
-          when={listStore.type === "playlists" && listStore.hasContinuation}
+          when={store.list.type === "playlists" && store.list.hasContinuation}
         >
           <button class="loadAllBtn" onClick={loadAll}>
             {t("list_load_all")}

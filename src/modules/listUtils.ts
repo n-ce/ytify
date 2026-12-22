@@ -1,8 +1,8 @@
-import { listStore, setListStore, setStore, t } from "@stores";
+import { store, setStore, t } from "@stores";
 import { addToCollection, createCollection } from "@modules/library";
 
 export function importList() {
-  const { list, name } = listStore;
+  const { list, name } = store.list;
   const listTitle = prompt(t("list_set_title"), name);
 
   if (!listTitle) return;
@@ -16,12 +16,12 @@ export function importList() {
 }
 
 export function shareCollection(data: TrackItem[]) {
-  setListStore((s) => {
-    s.isLoading = true;
+  setStore((s) => {
+    s.list.isLoading = true;
   });
 
   const payload = {
-    collection: listStore.name,
+    collection: store.list.name,
     tracks: data.map(({ context, ...rest }) => rest),
   };
 
@@ -49,8 +49,8 @@ export function shareCollection(data: TrackItem[]) {
       });
     })
     .finally(() =>
-      setListStore((s) => {
-        s.isLoading = false;
+      setStore((s) => {
+        s.list.isLoading = false;
       }),
     );
 }

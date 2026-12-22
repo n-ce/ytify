@@ -1,5 +1,5 @@
 import { proxyHandler } from "@modules/playback";
-import { config } from "@config";
+import { store } from "@stores";
 import { generateImageUrl, lsGetJSON, lsSetJSON } from "@utils";
 
 const OPFS_DIR = "opus_cache";
@@ -151,7 +151,7 @@ export async function getCachedTrackIds(): Promise<string[]> {
  * Retrieves a playable Object URL for a cached Opus audio track, or null if not found.
  */
 export async function getCachedOpusUrl(id: string): Promise<string | null> {
-  if (!id || config.cachingMode === "off") return null;
+  if (!id || store.config.cachingMode === "off") return null;
   try {
     const dir = await getOpfsAudioDir();
     if (!dir) return null;
@@ -209,7 +209,7 @@ export async function getCachedThumbnailUrl(
   id: string,
   music?: boolean,
 ): Promise<string | null> {
-  if (!id || config.cachingMode === "off") return null;
+  if (!id || store.config.cachingMode === "off") return null;
   const name = thumbFileName(id, music);
   if (thumbnailObjectUrls.has(name)) {
     return thumbnailObjectUrls.get(name)!;
@@ -238,7 +238,7 @@ async function cacheTrackThumbnail(
   id: string,
   music?: boolean,
 ): Promise<boolean> {
-  if (!id || config.cachingMode === "off") return false;
+  if (!id || store.config.cachingMode === "off") return false;
   if (await isThumbnailCached(id, music)) return true;
 
   try {
@@ -294,7 +294,7 @@ async function cacheHighestQualityOpus(
   id: string,
   music?: boolean,
 ): Promise<boolean> {
-  if (!id || config.cachingMode === "off") return false;
+  if (!id || store.config.cachingMode === "off") return false;
   inFlight.add(id);
   try {
     if (await isTrackCached(id)) {
@@ -387,7 +387,7 @@ export async function cacheTracks(
   ids: string[],
   music?: boolean,
 ): Promise<string[]> {
-  if (config.cachingMode === "off") return [];
+  if (store.config.cachingMode === "off") return [];
 
   for (const id of ids) {
     if (id) await cacheHighestQualityOpus(id, music);
@@ -401,7 +401,7 @@ export async function cacheTracks(
  * Returns the evicted track IDs.
  */
 export async function enforceCacheLimit(): Promise<string[]> {
-  if (config.cachingMode === "off") return [];
+  if (store.config.cachingMode === "off") return [];
 
   const dir = await getOpfsAudioDir();
   if (!dir) return [];

@@ -1,8 +1,7 @@
 import { hostResolver, generateImageUrl } from "@utils";
-import { config } from "@config";
+import { store, setStore, getList } from "@stores";
 import "./ListItem.css";
 import { Show, createSignal } from "solid-js";
-import { getList, setListStore } from "@stores";
 
 export default function (data: YTListItem) {
   const [getThumbnail, setThumbnail] = createSignal(
@@ -31,18 +30,18 @@ export default function (data: YTListItem) {
       class={
         "listItem card card--interactive " +
         (data.class ? `${data.class} ` : "") +
-        (config.loadImage ? "ravel" : "")
+        (store.config.loadImage ? "ravel" : "")
       }
       href={hostResolver(url)}
       onClick={(e) => {
         e.preventDefault();
-        setListStore((s) => {
-          s.img = data.img;
+        setStore((s) => {
+          s.list.img = data.img;
         });
         getList(data.id, data.type);
       }}
     >
-      <Show when={config.loadImage}>
+      <Show when={store.config.loadImage}>
         <img
           ref={img}
           src={getThumbnail()}

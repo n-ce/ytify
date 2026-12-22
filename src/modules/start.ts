@@ -1,15 +1,5 @@
-import {
-  params,
-  setNavStore,
-  setStore,
-  setPlayerStore,
-  getList,
-  setSearchStore,
-  playerStore,
-  t,
-} from "@stores";
+import { store, params, setStore, getList, t, setConfig } from "@stores";
 import { idFromURL } from "@utils";
-import { config, setConfig } from "@config";
 import {
   fetchCollection,
   cleanseLibraryData,
@@ -39,18 +29,18 @@ export default async function () {
   }
 
   if (!params.size) {
-    setNavStore((s) => {
-      s.active = "search";
+    setStore((s) => {
+      s.nav.active = "search";
     });
   }
 
   if (params.has("library")) {
-    setNavStore((s) => {
-      s.active = "library";
+    setStore((s) => {
+      s.nav.active = "library";
     });
   }
 
-  const { shareAction } = config;
+  const { shareAction } = store.config;
 
   const collection = params.get("collection");
   const shared = params.get("si");
@@ -70,11 +60,11 @@ export default async function () {
   if (q) {
     const f = params.get("f") || "all";
     setConfig("searchFilter", f);
-    setSearchStore((s) => {
-      s.query = q;
+    setStore((s) => {
+      s.search.query = q;
     });
-    setNavStore((s) => {
-      s.active = "search";
+    setStore((s) => {
+      s.nav.active = "search";
     });
   }
 
@@ -83,21 +73,21 @@ export default async function () {
 
   if (id) {
     if (isPWA && shareAction === "watch") {
-      setPlayerStore((s) => {
-        s.stream.id = id;
-        s.isWatching = true;
+      setStore((s) => {
+        s.player.stream.id = id;
+        s.player.isWatching = true;
       });
     } else {
       if (params.size === 1)
-        setNavStore((s) => {
-          s.player.state = true;
+        setStore((s) => {
+          s.nav.player.state = true;
         });
       await player(id);
       const t = params.get("t");
       if (t) {
-        playerStore.audio.currentTime = Number(t);
-        setPlayerStore((s) => {
-          s.currentTime = Number(t);
+        store.player.audio.currentTime = Number(t);
+        setStore((s) => {
+          s.player.currentTime = Number(t);
         });
       }
     }
@@ -132,7 +122,7 @@ export default async function () {
 
   import("@modules/metadataFixer").then((m) => m.runMetadataFixer());
 
-  if (config.dbsync) {
+  if (store.config.dbsync) {
     import("@modules/cloudSync").then((m) => m.initSyncLifecycle());
   }
 }

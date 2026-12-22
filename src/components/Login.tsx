@@ -1,5 +1,4 @@
-import { setConfig } from "@config";
-import { store, setStore, t } from "@stores";
+import { setConfig, store, setStore, t } from "@stores";
 import { createSignal, onSettled, Show } from "solid-js";
 
 export default function Login() {

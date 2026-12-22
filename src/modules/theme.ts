@@ -1,5 +1,5 @@
-import { playerStore } from "@stores";
-import { config, type PanelRatio } from "@config";
+import { store } from "@stores";
+import { type PanelRatio } from "@config";
 import { generateImageUrl } from "@utils";
 
 const style =
@@ -47,7 +47,7 @@ const palette = {
 function colorInjector(colorArray: number[]) {
   const autoDark = systemDark.matches;
   Promise.resolve().then(() => {
-    const { theme } = config;
+    const { theme } = store.config;
     const scheme = theme === "auto" ? (autoDark ? "dark" : "light") : theme;
 
     const [r, g, b] = colorArray;
@@ -67,8 +67,8 @@ function colorInjector(colorArray: number[]) {
 
 export function themer() {
   const initColor = "220, 220, 220";
-  const { stream } = playerStore;
-  const { loadImage } = config;
+  const { stream } = store.player;
+  const { loadImage } = store.config;
   if (loadImage && stream?.id)
     import("./extractColorFromImage")
       .then((mod) => mod.default)
@@ -87,8 +87,6 @@ export function applyPanelRatio(ratio: PanelRatio | string) {
     );
   }
 }
-
-applyPanelRatio(config?.panelRatio || "2:5");
 
 systemDark.addEventListener("change", themer);
 

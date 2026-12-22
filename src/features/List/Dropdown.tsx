@@ -11,26 +11,23 @@ import {
 } from "@modules/library";
 import { player } from "@modules/playback";
 import {
-  listStore,
+  store,
   resetList,
-  setListStore,
   setStore,
   t,
   addToQueue,
-  setQueueStore,
   openSubView,
-  setPlayerStore,
 } from "@stores";
 
 export default function Dropdown() {
   const isSubscribed = () => {
     const isAlbum =
-      listStore.id.startsWith("MPREb") || listStore.type === "album";
+      store.list.id.startsWith("MPREb") || store.list.type === "album";
     if (isAlbum) {
-      return getLibraryAlbums().some((a) => a.id === listStore.id);
+      return getLibraryAlbums().some((a) => a.id === store.list.id);
     }
-    return getLists(listStore.type as "channels" | "playlists").some(
-      (item) => item.id === listStore.id,
+    return getLists(store.list.type as "channels" | "playlists").some(
+      (item) => item.id === store.list.id,
     );
   };
   const setSubscribed = (_val: boolean) => {
@@ -38,28 +35,28 @@ export default function Dropdown() {
   };
 
   function subscriptionHandler() {
-    // Determine if the current list item is an album based on listStore.id or type
+    // Determine if the current list item is an album based on store.list.id or type
     const isAlbum =
-      listStore.id.startsWith("MPREb") || listStore.type === "album";
+      store.list.id.startsWith("MPREb") || store.list.type === "album";
 
     if (isAlbum) {
       if (isSubscribed()) {
-        removeAlbumFromLibrary(listStore.id); // Use listStore.id (album browseId) for removal
+        removeAlbumFromLibrary(store.list.id); // Use store.list.id (album browseId) for removal
       } else {
         const albumData: Album = {
-          name: listStore.name,
-          author: listStore.author,
-          img: listStore.img,
-          id: listStore.id,
+          name: store.list.name,
+          author: store.list.author,
+          img: store.list.img,
+          id: store.list.id,
         };
-        saveAlbumToLibrary(listStore.id, albumData); // Use listStore.id (album browseId) for saving
+        saveAlbumToLibrary(store.list.id, albumData); // Use store.list.id (album browseId) for saving
       }
       setSubscribed(!isSubscribed());
       return;
     }
 
     // Existing playlist/channel logic
-    const { name, type, id, author, img } = listStore;
+    const { name, type, id, author, img } = store.list;
     if (type === "collection") return;
 
     let data = getLists(type as "channels" | "playlists");
@@ -70,7 +67,7 @@ export default function Dropdown() {
       const dataset = {
         id,
         name,
-        img: img || listStore.list?.[0]?.id || "",
+        img: img || store.list.list?.[0]?.id || "",
       } as Playlist;
 
       if (type === "playlists") dataset.author = author;
@@ -91,17 +88,17 @@ export default function Dropdown() {
           id="playAllBtn"
           onClick={() => {
             const fullList =
-              listStore.type === "collection"
-                ? getCollectionItems(listStore.id)
-                : listStore.list;
+              store.list.type === "collection"
+                ? getCollectionItems(store.list.id)
+                : store.list.list;
             if (!fullList.length) return;
 
-            setQueueStore((s) => {
-              s.history = [];
-              s.list = [];
+            setStore((s) => {
+              s.queue.history = [];
+              s.queue.list = [];
             });
-            setPlayerStore((s) => {
-              s.stream = fullList[0];
+            setStore((s) => {
+              s.player.stream = fullList[0];
             });
             addToQueue(fullList.slice(1));
             player(fullList[0].id);
@@ -116,11 +113,11 @@ export default function Dropdown() {
         <li
           onClick={() => {
             const fullList =
-              listStore.type === "collection"
-                ? getCollectionItems(listStore.id)
-                : listStore.list;
-            setQueueStore((s) => {
-              s.history = [];
+              store.list.type === "collection"
+                ? getCollectionItems(store.list.id)
+                : store.list.list;
+            setStore((s) => {
+              s.queue.history = [];
             });
             addToQueue(fullList);
             openSubView("queue");
@@ -130,7 +127,7 @@ export default function Dropdown() {
           {t("list_enqueue")}
         </li>
 
-        <Show when={listStore.type !== "collection" || listStore.isShared}>
+        <Show when={store.list.type !== "collection" || store.list.isShared}>
           <li
             onClick={() =>
               import("@modules/listUtils").then((mod) => mod.importList())
@@ -146,16 +143,16 @@ export default function Dropdown() {
             Playlists have type 'playlists' but their ID typically starts with 'PL'.
             Channels have type 'channels'.
             The existing condition is:
-            (listStore.type === 'channels' && !listStore.name.startsWith('Artist')) || listStore.type === 'playlists'
+            (store.list.type === 'channels' && !store.list.name.startsWith('Artist')) || store.list.type === 'playlists'
             This correctly covers both regular playlists and albums (which are 'playlists' type)
             and channels.
         */}
         <Show
           when={
-            (listStore.type === "channels" &&
-              !listStore.name.startsWith("Artist")) ||
-            listStore.type === "playlists" ||
-            listStore.type === "album"
+            (store.list.type === "channels" &&
+              !store.list.name.startsWith("Artist")) ||
+            store.list.type === "playlists" ||
+            store.list.type === "album"
           }
         >
           <li onClick={subscriptionHandler}>
@@ -167,7 +164,7 @@ export default function Dropdown() {
 
           <li
             onClick={() => {
-              const { type, id } = listStore;
+              const { type, id } = store.list;
               let url = "";
 
               if (id.startsWith("MPREb")) {
@@ -191,7 +188,7 @@ export default function Dropdown() {
 
           <li
             onClick={() => {
-              const { type, id, name, author } = listStore;
+              const { type, id, name, author } = store.list;
               let path = "";
               let displayName = name;
 
@@ -229,7 +226,7 @@ export default function Dropdown() {
           </li>
         </Show>
 
-        <Show when={listStore.type === "collection" && listStore.isReversed}>
+        <Show when={store.list.type === "collection" && store.list.isReversed}>
           <li id="clearListBtn">
             <i class="ri-close-large-line"></i>
             {t("list_clear_all")}
@@ -238,15 +235,15 @@ export default function Dropdown() {
 
         <Show
           when={
-            listStore.type === "collection" &&
-            !listStore.isReversed &&
-            !listStore.isShared
+            store.list.type === "collection" &&
+            !store.list.isReversed &&
+            !store.list.isShared
           }
         >
           <li
             id="deleteCollectionBtn"
             onClick={() => {
-              const { id } = listStore;
+              const { id } = store.list;
               if (confirm(t("list_prompt_delete", id))) {
                 deleteCollection(id);
                 resetList();
@@ -260,13 +257,13 @@ export default function Dropdown() {
           <li
             id="renameCollectionBtn"
             onClick={() => {
-              const oldName = listStore.name;
+              const oldName = store.list.name;
               const newName = prompt(t("list_rename_prompt"), oldName);
               if (newName && newName !== oldName) {
                 renameCollection(oldName, newName);
-                setListStore((s) => {
-                  s.name = newName;
-                  s.id = newName;
+                setStore((s) => {
+                  s.list.name = newName;
+                  s.list.id = newName;
                 });
                 setStore((s) => {
                   s.snackbar = t("list_rename_success");
@@ -282,7 +279,7 @@ export default function Dropdown() {
             id="shareCollectionBtn"
             onClick={() =>
               import("@modules/listUtils").then((mod) =>
-                mod.shareCollection(getCollectionItems(listStore.id)),
+                mod.shareCollection(getCollectionItems(store.list.id)),
               )
             }
           >
@@ -294,7 +291,7 @@ export default function Dropdown() {
             id="exportCollectionBtn"
             onClick={() => {
               const collectionData: TrackItem[] = getCollectionItems(
-                listStore.id,
+                store.list.id,
               );
               console.log(collectionData);
               const jsonString = JSON.stringify(collectionData, null, 2);

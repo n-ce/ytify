@@ -1,4 +1,4 @@
-import { playerStore, store } from "@stores";
+import { store } from "@stores";
 import {
   addToCollection,
   getCollection,
@@ -8,7 +8,7 @@ import { createSignal } from "solid-js";
 import { isTopicAuthor } from "@utils";
 
 export default function () {
-  const item = () => store.actionsMenu || playerStore.stream;
+  const item = () => store.actionsMenu || store.player.stream;
   const isMusic = () => isTopicAuthor(item().author);
   const collection = () => (isMusic() ? "favorites" : "liked");
   const icon = () => (isMusic() ? "ri-heart" : "ri-thumb-up");

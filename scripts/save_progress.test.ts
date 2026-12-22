@@ -38,49 +38,49 @@ if (typeof (globalThis as any).navigator === "undefined") {
 }
 
 import { describe, expect, test, beforeEach } from "bun:test";
-import { playerStore, setPlayerStore, params, updateParam } from "../src/store";
+import { store, setStore, params, updateParam } from "../src/store";
 import { applyMetadata } from "../src/modules/playback";
 
 describe("player save progress and URL params", () => {
   beforeEach(() => {
     updateParam("s");
     updateParam("t");
-    setPlayerStore((s) => {
-      s.saveProgress = false;
+    setStore((s) => {
+      s.player.saveProgress = false;
     });
   });
 
   test("saveProgress defaults to false when t param is absent", () => {
-    expect(playerStore.saveProgress).toBe(false);
+    expect(store.player.saveProgress).toBe(false);
     expect(params.has("s")).toBe(false);
     expect(params.has("t")).toBe(false);
   });
 
   test("enabling save progress adds ?s= and ?t= params", () => {
-    setPlayerStore((s) => {
-      s.stream = {
+    setStore((s) => {
+      s.player.stream = {
         id: "video123",
         title: "Podcast Ep 1",
         author: "Creator",
         authorId: "creator123",
         duration: "10:00",
       };
-      s.currentTime = 42;
+      s.player.currentTime = 42;
       // Simulate clicking save progress button to turn it ON
-      s.saveProgress = true;
+      s.player.saveProgress = true;
     });
-    if (playerStore.stream.id) updateParam("s", playerStore.stream.id);
-    updateParam("t", playerStore.currentTime.toString());
+    if (store.player.stream.id) updateParam("s", store.player.stream.id);
+    updateParam("t", store.player.currentTime.toString());
 
-    expect(playerStore.saveProgress).toBe(true);
+    expect(store.player.saveProgress).toBe(true);
     expect(params.get("s")).toBe("video123");
     expect(params.get("t")).toBe("42");
   });
 
   test("disabling save progress removes both ?s= and ?t= params", () => {
     // Setup enabled state
-    setPlayerStore((s) => {
-      s.saveProgress = true;
+    setStore((s) => {
+      s.player.saveProgress = true;
     });
     updateParam("s", "video123");
     updateParam("t", "42");
@@ -88,21 +88,21 @@ describe("player save progress and URL params", () => {
     expect(params.has("t")).toBe(true);
 
     // Simulate clicking save progress button to turn it OFF
-    setPlayerStore((s) => {
-      s.saveProgress = false;
+    setStore((s) => {
+      s.player.saveProgress = false;
     });
     updateParam("t");
     updateParam("s");
 
-    expect(playerStore.saveProgress).toBe(false);
+    expect(store.player.saveProgress).toBe(false);
     expect(params.has("s")).toBe(false);
     expect(params.has("t")).toBe(false);
   });
 
   test("applyMetadata on music track automatically resets saveProgress and removes ?s= and ?t=", async () => {
     // Enabled for podcast
-    setPlayerStore((s) => {
-      s.saveProgress = true;
+    setStore((s) => {
+      s.player.saveProgress = true;
     });
     updateParam("s", "podcast123");
     updateParam("t", "99");
@@ -116,8 +116,8 @@ describe("player save progress and URL params", () => {
       duration: "03:30",
     });
 
-    expect(playerStore.isMusic).toBe(true);
-    expect(playerStore.saveProgress).toBe(false);
+    expect(store.player.isMusic).toBe(true);
+    expect(store.player.saveProgress).toBe(false);
     expect(params.has("s")).toBe(false);
     expect(params.has("t")).toBe(false);
   });

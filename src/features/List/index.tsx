@@ -1,14 +1,14 @@
 import { createSignal, onSettled, Show, onCleanup, lazy } from "solid-js";
 import "./List.css";
 import {
+  store,
+  setStore,
   addToQueue,
-  listStore,
-  setListStore,
   resetList,
-  setNavStore,
   t,
-  setQueueStore,
   openSubView,
+  setConfig,
+  setDrawer,
 } from "@stores";
 import {
   generateImageUrl,
@@ -16,7 +16,6 @@ import {
   normalizeText,
   type SortBy,
 } from "@utils";
-import { librarySections, setConfig, config, setDrawer } from "@config";
 import {
   DISCOVERY_COLLECTION,
   fetchCollection,
@@ -40,30 +39,30 @@ export default function () {
   const [markMode, setMarkMode] = createSignal(false);
   const [isSearching, setIsSearching] = createSignal(false);
   const [markList, setMarkList] = createSignal<string[]>([]);
-  const [localSortBy, setLocalSortBy] = createSignal<SortBy>(config.sortBy);
+  const [localSortBy, setLocalSortBy] = createSignal<SortBy>(store.config.sortBy);
   const [localSortOrder, setLocalSortOrder] = createSignal<"asc" | "desc">(
-    config.sortOrder,
+    store.config.sortOrder,
   );
   const [showSortable, setShowSortable] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
 
   const isAlbum = () =>
-    listStore.type === "album" ||
-    listStore.id.startsWith("MPREb") ||
-    listStore.id.startsWith("OLAK5uy");
+    store.list.type === "album" ||
+    store.list.id.startsWith("MPREb") ||
+    store.list.id.startsWith("OLAK5uy");
 
   const getSourceItems = () => {
     let source =
-      listStore.type === "collection" && !listStore.isShared
-        ? getCollectionItems(listStore.id)
-        : (listStore.list as TrackItem[]);
+      store.list.type === "collection" && !store.list.isShared
+        ? getCollectionItems(store.list.id)
+        : (store.list.list as TrackItem[]);
 
     if (
-      listStore.type === "collection" &&
-      !listStore.reservedCollections.includes(listStore.id) &&
-      (config.sortBy !== "modified" || config.sortOrder === "asc")
+      store.list.type === "collection" &&
+      !store.list.reservedCollections.includes(store.list.id) &&
+      (store.config.sortBy !== "modified" || store.config.sortOrder === "asc")
     ) {
-      source = sortCollection(source, config.sortBy, config.sortOrder);
+      source = sortCollection(source, store.config.sortBy, store.config.sortOrder);
     }
 
     return source || [];
@@ -71,7 +70,7 @@ export default function () {
 
   const filteredItems = () => {
     const rawQuery = searchQuery().trim();
-    if (!rawQuery) return listStore.list as TrackItem[];
+    if (!rawQuery) return store.list.list as TrackItem[];
 
     const source = getSourceItems();
 
@@ -87,23 +86,23 @@ export default function () {
   };
 
   onSettled(() => {
-    setNavStore((s) => {
-      s.list.ref = listSection;
+    setStore((s) => {
+      s.nav.list.ref = listSection;
     });
     listSection.scrollIntoView();
   });
 
   onCleanup(() => {
-    if (listStore.id) {
+    if (store.list.id) {
       setDrawer("lastList", {
-        id: listStore.id,
+        id: store.list.id,
         type:
-          listStore.type === "playlists"
+          store.list.type === "playlists"
             ? "playlist"
-            : listStore.type === "channels"
+            : store.list.type === "channels"
               ? "channel"
-              : listStore.type,
-        shared: listStore.isShared,
+              : store.list.type,
+        shared: store.list.isShared,
       });
     }
     resetList();
@@ -116,9 +115,9 @@ export default function () {
     // Every local collection is removable, including the reserved ones. Shared
     // views and the virtual discovery feed have nothing to remove from.
     const canRemoveFrom = () =>
-      listStore.type === "collection" &&
-      !listStore.isShared &&
-      listStore.id !== DISCOVERY_COLLECTION;
+      store.list.type === "collection" &&
+      !store.list.isShared &&
+      store.list.id !== DISCOVERY_COLLECTION;
 
     return (
       <div class="markBar">
@@ -138,7 +137,7 @@ export default function () {
             aria-label={t("list_remove_marked")}
             class="ri-indeterminate-circle-line"
             onClick={() => {
-              removeFromCollection(listStore.id, markList());
+              removeFromCollection(store.list.id, markList());
               setMarkList([]);
             }}
           ></i>
@@ -156,8 +155,8 @@ export default function () {
                 .filter(Boolean) as TrackItem[];
 
               if (listToEnqueue.length) {
-                setQueueStore((s) => {
-                  s.history = [];
+                setStore((s) => {
+                  s.queue.history = [];
                 });
                 addToQueue(listToEnqueue);
                 openSubView("queue");
@@ -205,7 +204,7 @@ export default function () {
       draggable={
         showSortable() &&
         localSortBy() === "modified" &&
-        !listStore.reservedCollections.includes(listStore.id) &&
+        !store.list.reservedCollections.includes(store.list.id) &&
         !isSearching()
       }
       mark={{
@@ -237,22 +236,22 @@ export default function () {
               <Show when={!isSearching()} fallback={<SearchInput />}>
                 <p
                   onClick={() =>
-                    setListStore((s) => {
-                      s.showStreamsNumber = !s.showStreamsNumber;
+                    setStore((s) => {
+                      s.list.showStreamsNumber = !s.list.showStreamsNumber;
                     })
                   }
                   id="listTitle"
                 >
-                  {listStore.showStreamsNumber
+                  {store.list.showStreamsNumber
                     ? t(
                         "list_streams_count",
                         (
-                          listStore.length ||
-                          listStore.list?.length ||
+                          store.list.length ||
+                          store.list.list?.length ||
                           0
                         ).toString(),
                       )
-                    : listStore.name}
+                    : store.list.name}
                 </p>
               </Show>
             </Show>
@@ -292,9 +291,9 @@ export default function () {
 
       <Show
         when={
-          listStore.type === "collection" &&
-          listStore.id &&
-          !listStore.reservedCollections.includes(listStore.id)
+          store.list.type === "collection" &&
+          store.list.id &&
+          !store.list.reservedCollections.includes(store.list.id)
         }
       >
         <span class="sortBar">
@@ -305,7 +304,7 @@ export default function () {
               const newSortBy = e.target.value as SortBy;
               setLocalSortBy(newSortBy);
               setConfig("sortBy", newSortBy);
-              fetchCollection(listStore.id);
+              fetchCollection(store.list.id);
             }}
             value={localSortBy()}
           >
@@ -317,7 +316,7 @@ export default function () {
           <Show
             when={
               localSortBy() === "modified" &&
-              !listStore.reservedCollections.includes(listStore.id)
+              !store.list.reservedCollections.includes(store.list.id)
             }
           >
             <i
@@ -328,10 +327,10 @@ export default function () {
           <i
             class={localSortOrder() === "asc" ? "ri-sort-asc" : "ri-sort-desc"}
             onClick={() => {
-              const newOrder = config.sortOrder === "asc" ? "desc" : "asc";
+              const newOrder = store.config.sortOrder === "asc" ? "desc" : "asc";
               setConfig("sortOrder", newOrder);
               setLocalSortOrder(newOrder);
-              fetchCollection(listStore.id);
+              fetchCollection(store.list.id);
             }}
           ></i>
         </span>
@@ -339,13 +338,13 @@ export default function () {
 
       <Show
         when={
-          listStore.artistAlbums.length > 0 || listStore.artistEps.length > 3
+          store.list.artistAlbums.length > 0 || store.list.artistEps.length > 3
         }
       >
         <div class="list-carousels">
-          <Show when={listStore.artistAlbums.length}>
+          <Show when={store.list.artistAlbums.length}>
             <Carousel
-              items={listStore.artistAlbums}
+              items={store.list.artistAlbums}
               renderItem={(album) => (
                 <ListItem
                   name={album.name}
@@ -359,9 +358,9 @@ export default function () {
             />
           </Show>
 
-          <Show when={listStore.artistEps.length > 3}>
+          <Show when={store.list.artistEps.length > 3}>
             <Carousel
-              items={listStore.artistEps}
+              items={store.list.artistEps}
               renderItem={(album) => (
                 <ListItem
                   name={album.name}
@@ -379,9 +378,9 @@ export default function () {
 
       <Show
         when={
-          librarySections().featured &&
-          listStore.id === "favorites" &&
-          listStore.type === "collection"
+          store.config.librarySections.featured &&
+          store.list.id === "favorites" &&
+          store.list.type === "collection"
         }
       >
         <ArtistCarousel items={getSourceItems()} />
@@ -389,10 +388,10 @@ export default function () {
 
       <Show when={isAlbum()} fallback={renderResults()}>
         <div class="album-layout">
-          <Show when={config.loadImage}>
+          <Show when={store.config.loadImage}>
             <img
-              src={generateImageUrl(listStore.img, "720")}
-              alt={listStore.name}
+              src={generateImageUrl(store.list.img, "720")}
+              alt={store.list.name}
               class="list-thumbnail"
             />
           </Show>

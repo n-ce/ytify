@@ -9,16 +9,9 @@ import {
 } from "solid-js";
 import "./Player.css";
 import { MediaDetails } from "@components/MediaPartials";
-import { config, playerBackground, type PlayerBackground } from "@config";
+import { store, params, setStore, t, updateParam } from "@stores";
+import { type PlayerBackground } from "@config";
 import { cssVar } from "@modules/theme";
-import {
-  params,
-  playerStore,
-  setNavStore,
-  setStore,
-  t,
-  updateParam,
-} from "@stores";
 
 const MediaArtwork = lazy(
   () => import("../../components/MediaPartials/MediaArtwork"),
@@ -45,8 +38,8 @@ export default function () {
   }
 
   onSettled(() => {
-    setNavStore((s) => {
-      s.player.ref = playerSection;
+    setStore((s) => {
+      s.nav.player.ref = playerSection;
     });
     const updateStatic = () => {
       const current = background();
@@ -62,8 +55,8 @@ export default function () {
 
   createEffect(
     () => ({
-      saveProgress: playerStore.saveProgress,
-      id: playerStore.stream.id,
+      saveProgress: store.player.saveProgress,
+      id: store.player.stream.id,
     }),
     ({ saveProgress, id }) => {
       if (saveProgress && id) {
@@ -75,19 +68,19 @@ export default function () {
   );
 
   onCleanup(() => {
-    if (!playerStore.saveProgress) {
+    if (!store.player.saveProgress) {
       updateParam("s");
     }
   });
 
   // Background layers are a music-only feature, videos always stay bare.
   const background = createMemo<PlayerBackground>(() =>
-    playerStore.isMusic ? playerBackground() : "none",
+    store.player.isMusic ? store.config.playerBackground : "none",
   );
   const showBg = () => background() !== "none";
 
   createEffect(
-    () => ({ current: background(), artwork: playerStore.mediaArtwork }),
+    () => ({ current: background(), artwork: store.player.mediaArtwork }),
     ({ current, artwork }) => {
       // Leaves --player-bg untouched while idle so nothing is painted per track.
       if (current === "none") return;
@@ -101,7 +94,7 @@ export default function () {
   );
 
   function getContext() {
-    const { id } = playerStore.context;
+    const { id } = store.player.context;
     return id;
   }
 
@@ -118,9 +111,9 @@ export default function () {
 
       <header class="topShelf" ref={headerRef}>
         <p>
-          <Show when={playerStore.context.src}>
+          <Show when={store.player.context.src}>
             <Show
-              when={playerStore.context.src === "queue"}
+              when={store.player.context.src === "queue"}
               fallback={t("player_from", getContext())}
             >
               {getContext()}
@@ -134,14 +127,14 @@ export default function () {
           id="moreBtn"
           onClick={() =>
             setStore((s) => {
-              s.actionsMenu = playerStore.stream;
+              s.actionsMenu = store.player.stream;
             })
           }
         ></i>
       </header>
 
       <article>
-        <Show when={playerStore.isWatching && !playerStore.isMusic}>
+        <Show when={store.player.isWatching && !store.player.isMusic}>
           <Video />
         </Show>
 
@@ -151,8 +144,8 @@ export default function () {
 
         <Show
           when={
-            (!playerStore.isWatching || playerStore.isMusic) &&
-            config.loadImage &&
+            (!store.player.isWatching || store.player.isMusic) &&
+            store.config.loadImage &&
             !showLyrics()
           }
         >
@@ -161,7 +154,7 @@ export default function () {
 
         <MediaDetails />
 
-        <Show when={!playerStore.isWatching || playerStore.isMusic}>
+        <Show when={!store.player.isWatching || store.player.isMusic}>
           <Controls showLyrics={showLyrics} setShowLyrics={setShowLyrics} />
         </Show>
       </article>

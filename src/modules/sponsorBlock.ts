@@ -1,5 +1,4 @@
-import { config } from "@config";
-import { playerStore } from "@stores";
+import { store } from "@stores";
 import { isTopicAuthor } from "@utils";
 
 type SponsorSegment = [number, number];
@@ -37,7 +36,7 @@ export async function fetchSponsorSegments(
   skippingToEnd = null;
 
   // "- Topic" / music uploads are excluded: SponsorBlock data on them is noise.
-  if (!config.sponsorblock || !videoId || isTopicAuthor(author)) {
+  if (!store.config.sponsorblock || !videoId || isTopicAuthor(author)) {
     return;
   }
 
@@ -60,7 +59,7 @@ export async function fetchSponsorSegments(
 
 export function checkSponsorBlock(currentTime: number): void {
   // Never skip inside music ("- Topic") playback.
-  if (!config.sponsorblock || playerStore.isMusic || segments.length === 0) {
+  if (!store.config.sponsorblock || store.player.isMusic || segments.length === 0) {
     return;
   }
 
@@ -76,7 +75,7 @@ export function checkSponsorBlock(currentTime: number): void {
   for (const [start, end] of segments) {
     if (currentTime >= start && currentTime < end - 0.25) {
       skippingToEnd = end;
-      playerStore.audio.currentTime = end;
+      store.player.audio.currentTime = end;
       break;
     }
   }

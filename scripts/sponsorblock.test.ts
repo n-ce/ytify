@@ -31,8 +31,8 @@ if (typeof (globalThis as any).navigator === "undefined") {
 }
 
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { config } from "../src/config";
-import { playerStore } from "../src/store";
+import { flush } from "solid-js";
+import { store, setStore } from "../src/store";
 import {
   fetchSponsorSegments,
   checkSponsorBlock,
@@ -43,16 +43,22 @@ describe("sponsorBlock module", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
-    config.sponsorblock = true;
+    setStore((s) => {
+      s.config.sponsorblock = true;
+      s.player.isMusic = false;
+    });
+    flush();
     clearSponsorSegments();
-    playerStore.isMusic = false;
-    playerStore.audio.currentTime = 0;
+    store.player.audio.currentTime = 0;
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
     clearSponsorSegments();
-    config.sponsorblock = false;
+    setStore((s) => {
+      s.config.sponsorblock = false;
+    });
+    flush();
   });
 
   test("fetches and sets segments correctly", async () => {
@@ -70,19 +76,19 @@ describe("sponsorBlock module", () => {
     await fetchSponsorSegments("test123");
 
     // Intro segment (0 - 10): at 0s, skips to 10s
-    playerStore.audio.currentTime = 0;
+    store.player.audio.currentTime = 0;
     checkSponsorBlock(0);
-    expect(playerStore.audio.currentTime).toBe(10);
+    expect(store.player.audio.currentTime).toBe(10);
 
     // Normal section (15s): no skip
-    playerStore.audio.currentTime = 15;
+    store.player.audio.currentTime = 15;
     checkSponsorBlock(15);
-    expect(playerStore.audio.currentTime).toBe(15);
+    expect(store.player.audio.currentTime).toBe(15);
 
     // Sponsor segment (30 - 60): at 35s, skips to 60s
-    playerStore.audio.currentTime = 35;
+    store.player.audio.currentTime = 35;
     checkSponsorBlock(35);
-    expect(playerStore.audio.currentTime).toBe(60);
+    expect(store.player.audio.currentTime).toBe(60);
   });
 
   test("skips fetching and skipping for - Topic authors", async () => {
@@ -98,12 +104,12 @@ describe("sponsorBlock module", () => {
     await fetchSponsorSegments("music123", "Some Artist - Topic");
 
     expect(fetchCalled).toBe(false);
-    playerStore.audio.currentTime = 12;
+    store.player.audio.currentTime = 12;
     checkSponsorBlock(12);
-    expect(playerStore.audio.currentTime).toBe(12);
+    expect(store.player.audio.currentTime).toBe(12);
   });
 
-  test("never skips while playerStore.isMusic is true", async () => {
+  test("never skips while store.player.isMusic is true", async () => {
     globalThis.fetch = (async () => {
       return new Response(
         JSON.stringify([{ category: "sponsor", segment: [10, 20] }]),
@@ -112,15 +118,15 @@ describe("sponsorBlock module", () => {
     }) as any;
 
     await fetchSponsorSegments("test123");
-    playerStore.isMusic = true;
+    store.player.isMusic = true;
 
-    playerStore.audio.currentTime = 12;
+    store.player.audio.currentTime = 12;
     checkSponsorBlock(12);
-    expect(playerStore.audio.currentTime).toBe(12);
+    expect(store.player.audio.currentTime).toBe(12);
   });
 
-  test("does nothing when config.sponsorblock is false", async () => {
-    config.sponsorblock = false;
+  test("does nothing when store.config.sponsorblock is false", async () => {
+    store.config.sponsorblock = false;
     let fetchCalled = false;
     globalThis.fetch = (async () => {
       fetchCalled = true;
@@ -132,9 +138,9 @@ describe("sponsorBlock module", () => {
 
     await fetchSponsorSegments("test123");
     expect(fetchCalled).toBe(false);
-    playerStore.audio.currentTime = 12;
+    store.player.audio.currentTime = 12;
     checkSponsorBlock(12);
-    expect(playerStore.audio.currentTime).toBe(12);
+    expect(store.player.audio.currentTime).toBe(12);
   });
 
   test("clearSponsorSegments resets segments and aborts pending fetch", async () => {
@@ -148,8 +154,8 @@ describe("sponsorBlock module", () => {
     await fetchSponsorSegments("test123");
     clearSponsorSegments();
 
-    playerStore.audio.currentTime = 15;
+    store.player.audio.currentTime = 15;
     checkSponsorBlock(15);
-    expect(playerStore.audio.currentTime).toBe(15);
+    expect(store.player.audio.currentTime).toBe(15);
   });
 });

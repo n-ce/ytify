@@ -1,5 +1,6 @@
 import { For, Show, createMemo } from "solid-js";
-import { librarySections, cachingMode, type LibrarySectionKey } from "@config";
+import { t, store } from "@stores";
+import { type LibrarySectionKey } from "@config";
 import {
   CACHED_COLLECTION,
   DISCOVERY_COLLECTION,
@@ -8,7 +9,6 @@ import {
   getMeta,
   RESERVED_COLLECTIONS,
 } from "@modules/library";
-import { t, store } from "@stores";
 
 export default function (props: {
   scope: "quickAccess" | "myCollections";
@@ -17,7 +17,7 @@ export default function (props: {
   // Reserved collection names match their librarySections key, so the
   // per-section toggles in the configure modal drive visibility directly.
   const isCollectionVisible = (item: string) => {
-    const sections = librarySections();
+    const sections = store.config.librarySections;
     return item in sections
       ? Boolean(sections[item as LibrarySectionKey])
       : true;
@@ -48,12 +48,12 @@ export default function (props: {
   const showCached = createMemo(
     () =>
       props.scope === "quickAccess" &&
-      cachingMode() !== "off" &&
-      librarySections().cached,
+      store.config.cachingMode !== "off" &&
+      store.config.librarySections.cached,
   );
 
   const showDiscovery = createMemo(
-    () => props.scope === "quickAccess" && librarySections().discovery,
+    () => props.scope === "quickAccess" && store.config.librarySections.discovery,
   );
 
   const hasVisibleItems = createMemo(

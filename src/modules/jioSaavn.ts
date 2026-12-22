@@ -1,14 +1,13 @@
-import { playerStore, setPlayerStore, setStore, updateParam } from "@stores";
-import { config } from "@config";
+import { store, setStore, updateParam } from "@stores";
 import { player, applyMetadata } from "@modules/playback";
 import { stripTopic } from "@utils";
 
 export default function () {
-  setPlayerStore((s) => {
-    s.status = "Loading music information...";
+  setStore((s) => {
+    s.player.status = "Loading music information...";
   });
 
-  const { stream, audio } = playerStore;
+  const { stream, audio } = store.player;
   const { author, id, title } = stream;
 
   fetch(
@@ -33,24 +32,24 @@ export default function () {
           low: "48",
           medium: "160",
           high: "320",
-        }[config.quality] || "320";
+        }[store.config.quality] || "320";
       const fullDownloadUrl = `${baseUrl}${trimmedDownloadUrl}_${desiredBitrateSuffix || "96"}.mp4`;
 
-      setPlayerStore((s) => {
-        s.data = { ...stream, downloadUrl: fullDownloadUrl };
+      setStore((s) => {
+        s.player.data = { ...stream, downloadUrl: fullDownloadUrl };
       });
 
       applyMetadata(stream);
 
       delete audio.dataset.retried;
       audio.src = fullDownloadUrl;
-      if (playerStore.saveProgress) {
+      if (store.player.saveProgress) {
         updateParam("s", id);
       }
     })
     .catch((e) => {
-      setPlayerStore((s) => {
-        s.status = e.message || e.error || "JioSaavn Playback Failure";
+      setStore((s) => {
+        s.player.status = e.message || e.error || "JioSaavn Playback Failure";
       });
       setStore((s) => {
         s.useSaavn = false;

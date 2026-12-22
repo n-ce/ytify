@@ -1,6 +1,6 @@
 {
   "name": "ytify",
-  "version": "9.0-Refresh",
+  "version": "9.0-RefreshPack1",
   "type": "module",
   "scripts": {
     "dev": "vite",

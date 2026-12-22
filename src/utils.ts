@@ -172,7 +172,11 @@ export function sortCollection(
 /* localStorage helpers - safe, guarded boundary for persisted state */
 
 export function hasLS(): boolean {
-  return typeof localStorage !== "undefined";
+  try {
+    return typeof localStorage !== "undefined";
+  } catch {
+    return false;
+  }
 }
 
 export function lsGet(key: string): string | null {
@@ -205,7 +209,11 @@ export function lsSet(key: string, value: string): void {
 }
 
 export function lsSetJSON(key: string, value: unknown): void {
-  lsSet(key, JSON.stringify(value));
+  try {
+    lsSet(key, JSON.stringify(value));
+  } catch {
+    /* ignore serialization errors */
+  }
 }
 
 export function lsRemove(key: string): void {

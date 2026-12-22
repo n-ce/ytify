@@ -1,13 +1,12 @@
 import { Show } from "solid-js";
-import { config } from "@config";
-import { store, navStore, t, openSubView } from "@stores";
+import { store, t, openSubView } from "@stores";
 import Dropdown from "@features/Library/Dropdown";
 
 export default function HeaderActions() {
   return (
     <>
       <div class="right-group">
-        <Show when={config.dbsync}>
+        <Show when={store.config.dbsync}>
           <i
             id="syncNow"
             class={{
@@ -26,12 +25,12 @@ export default function HeaderActions() {
             }
             onClick={() => {
               import("@modules/cloudSync").then(({ runSync }) => {
-                runSync(config.dbsync);
+                runSync(store.config.dbsync);
               });
             }}
           ></i>
         </Show>
-        <Show when={navStore.active !== "settings"}>
+        <Show when={store.nav.active !== "settings"}>
           <i
             class="ri-settings-line"
             aria-label={t("nav_settings")}

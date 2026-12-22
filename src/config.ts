@@ -1,5 +1,4 @@
-﻿import { createSignal } from "solid-js";
-import { lsGetJSON, lsSetJSON } from "@utils";
+﻿import { lsGetJSON, lsSetJSON } from "@utils";
 
 export type PanelRatio = "1:1" | "2:3" | "3:4" | "1:2" | "2:5";
 
@@ -8,35 +7,26 @@ export type PanelRatio = "1:1" | "2:3" | "3:4" | "1:2" | "2:5";
  * on-demand: audio is only cached when the user adds a track to the Cached collection.
  * off: OPFS is unused, the Cached collection is hidden and any cache is cleared.
  */
-export type CachingMode = "auto" | "on-demand" | "off";
-
-const CACHING_MODES: CachingMode[] = ["auto", "on-demand", "off"];
+export const CACHING_MODES = ["auto", "on-demand", "off"] as const;
+export type CachingMode = (typeof CACHING_MODES)[number];
 
 /**
  * The library renders one shelf at a time. The selection is persisted so the
  * hub reopens on the same shelf across reloads.
  */
-export type LibraryTab =
-  | "quickAccess"
-  | "myCollections"
-  | "subfeed"
-  | "featured"
-  | "playlists"
-  | "albums";
-
-export const LIBRARY_TABS: LibraryTab[] = [
+export const LIBRARY_TABS = [
   "quickAccess",
   "myCollections",
   "subfeed",
   "featured",
   "playlists",
   "albums",
-];
+] as const;
+export type LibraryTab = (typeof LIBRARY_TABS)[number];
 
 /** Ordering for library collection, playlist and album shelves. */
-export type LibrarySort = "name" | "modified";
-
-export const LIBRARY_SORTS: LibrarySort[] = ["modified", "name"];
+export const LIBRARY_SORTS = ["modified", "name"] as const;
+export type LibrarySort = (typeof LIBRARY_SORTS)[number];
 
 /**
  * Artwork background of the music player.
@@ -44,23 +34,21 @@ export const LIBRARY_SORTS: LibrarySort[] = ["modified", "name"];
  * blur / blur-motion: artwork behind a pane that only blurs.
  * The -motion variants pan the artwork with the playback progress.
  */
-export type PlayerBackground =
-  "none" | "frost" | "frost-motion" | "blur" | "blur-motion";
-
-const PLAYER_BACKGROUNDS: PlayerBackground[] = [
+export const PLAYER_BACKGROUNDS = [
   "none",
   "frost",
   "frost-motion",
   "blur",
   "blur-motion",
-];
+] as const;
+export type PlayerBackground = (typeof PLAYER_BACKGROUNDS)[number];
 
 /** Selectable player volume levels, in percent. */
 export const VOLUME_PRESETS = [
   0, 0.2, 0.5, 1, 2, 3, 5, 10, 15, 25, 50, 75, 100,
 ];
 
-interface LibrarySections {
+export interface LibrarySections {
   subfeed: boolean;
   featured: boolean;
   listenLater: boolean;
@@ -84,7 +72,7 @@ const defaultLibrarySections: LibrarySections = {
   discovery: true,
 };
 
-export let config = {
+const createDefaultConfig = () => ({
   language: "",
   shareAction: "play" as "play" | "watch",
   quality: "medium" as "low" | "medium" | "high" | "worst",
@@ -115,122 +103,79 @@ export let config = {
   libraryTab: "quickAccess" as LibraryTab,
   librarySort: "modified" as LibrarySort,
   sponsorblock: false,
-};
+});
 
-type AppConfig = typeof config;
+export type AppConfig = ReturnType<typeof createDefaultConfig>;
 
-const savedStore = lsGetJSON<Record<string, unknown> | null>("config", null);
-if (savedStore) {
-  (Object.keys(config) as (keyof AppConfig)[]).forEach((key) => {
-    if (savedStore[key] !== undefined) {
+export function loadConfig(): AppConfig {
+  const cfg = createDefaultConfig();
+  const saved = lsGetJSON<Record<string, unknown> | null>("config", null);
+  if (saved) {
+    (Object.keys(cfg) as (keyof AppConfig)[]).forEach((key) => {
+      if (saved[key] === undefined) return;
       if (
         key === "librarySections" &&
-        typeof savedStore[key] === "object" &&
-        savedStore[key] !== null
+        typeof saved[key] === "object" &&
+        saved[key] !== null
       ) {
-        const sections = savedStore[key] as Record<string, unknown>;
+        const sections = { ...(saved[key] as Record<string, unknown>) };
         delete sections.frequentlyPlayed;
         delete sections.gallery;
-        config.librarySections = {
+        cfg.librarySections = {
           ...defaultLibrarySections,
           ...(sections as Partial<LibrarySections>),
         };
-      } else if (key !== ("cacheLimit" as keyof AppConfig)) {
-        (config as Record<keyof AppConfig, unknown>)[key] = savedStore[key];
+      } else {
+        (cfg as Record<keyof AppConfig, unknown>)[key] = saved[key];
       }
-    }
-  });
-}
+    });
+  }
 
-// Guard against hand-edited or stale values before they can drive cache writes.
-if (!CACHING_MODES.includes(config.cachingMode)) config.cachingMode = "auto";
-if (!PLAYER_BACKGROUNDS.includes(config.playerBackground))
-  config.playerBackground = "none";
-if (config.shareAction !== "play" && config.shareAction !== "watch")
-  config.shareAction = "play";
-if (!LIBRARY_TABS.includes(config.libraryTab))
-  config.libraryTab = "quickAccess";
-if (!LIBRARY_SORTS.includes(config.librarySort))
-  config.librarySort = "modified";
+  // Guard against hand-edited or stale values before they can drive cache writes.
+  if (!CACHING_MODES.includes(cfg.cachingMode)) cfg.cachingMode = "auto";
+  if (!PLAYER_BACKGROUNDS.includes(cfg.playerBackground))
+    cfg.playerBackground = "none";
+  if (cfg.shareAction !== "play" && cfg.shareAction !== "watch")
+    cfg.shareAction = "play";
+  if (!LIBRARY_TABS.includes(cfg.libraryTab)) cfg.libraryTab = "quickAccess";
+  if (!LIBRARY_SORTS.includes(cfg.librarySort)) cfg.librarySort = "modified";
 
-export function setConfig<K extends keyof AppConfig>(
-  key: K,
-  val: AppConfig[K],
-) {
-  config[key] = val;
-  lsSetJSON("config", config);
-}
-
-const [librarySections, setLibrarySectionsSignal] =
-  createSignal<LibrarySections>({
-    ...config.librarySections,
-  });
-export { librarySections };
-
-export function setLibrarySection(key: LibrarySectionKey, val: boolean) {
-  const updated = {
-    ...librarySections(),
-    [key]: val,
-  };
-  setLibrarySectionsSignal(updated);
-  setConfig("librarySections", updated);
-}
-
-/* Audio caching */
-
-export const [cachingMode, setCachingModeSignal] = createSignal<CachingMode>(
-  config.cachingMode,
-);
-
-/* Player artwork background */
-
-const [playerBackground, setPlayerBackgroundSignal] =
-  createSignal<PlayerBackground>(config.playerBackground);
-export { playerBackground };
-
-export function setPlayerBackground(background: PlayerBackground) {
-  if (!PLAYER_BACKGROUNDS.includes(background)) return;
-  setPlayerBackgroundSignal(background);
-  setConfig("playerBackground", background);
+  return cfg;
 }
 
 /* Transitory local saves thats not supposed to be transferrable */
 
-export let drawer = {
+const createDefaultDrawer = () => ({
   recentSearches: [] as string[],
   discovery: [] as (YTItem & { frequency: number })[],
   lastMainFeature: "search" as "search" | "library",
   lastList: null as { id: string; type: string; shared?: boolean } | null,
-};
-const savedDrawer = lsGetJSON<Record<string, unknown> | null>("drawer", null);
-if (savedDrawer) {
-  let hadLegacyPlays = false;
-  if ("libraryPlays" in savedDrawer) {
-    delete savedDrawer.libraryPlays;
-    hadLegacyPlays = true;
-  }
-  (Object.keys(drawer) as (keyof AppDrawer)[]).forEach((key) => {
-    if (savedDrawer[key] !== undefined) {
+});
+
+export type AppDrawer = ReturnType<typeof createDefaultDrawer>;
+
+export function loadDrawer(): AppDrawer {
+  const d = createDefaultDrawer();
+  const saved = lsGetJSON<Record<string, unknown> | null>("drawer", null);
+  if (saved) {
+    let hadLegacyPlays = false;
+    if ("libraryPlays" in saved) {
+      delete saved.libraryPlays;
+      hadLegacyPlays = true;
+    }
+    (Object.keys(d) as (keyof AppDrawer)[]).forEach((key) => {
+      if (saved[key] === undefined) return;
       if (
         key === "lastMainFeature" &&
-        savedDrawer[key] !== "search" &&
-        savedDrawer[key] !== "library"
+        saved[key] !== "search" &&
+        saved[key] !== "library"
       )
         return;
-      (drawer as Record<keyof AppDrawer, unknown>)[key] = savedDrawer[key];
+      (d as Record<keyof AppDrawer, unknown>)[key] = saved[key];
+    });
+    if (hadLegacyPlays) {
+      lsSetJSON("drawer", d);
     }
-  });
-  if (hadLegacyPlays) {
-    lsSetJSON("drawer", drawer);
   }
-}
-
-type AppDrawer = typeof drawer;
-
-export function setDrawer<K extends keyof AppDrawer>(
-  key: K,
-  val: AppDrawer[K],
-) {
-  drawer[key] = val;
-  lsSetJSON("drawer", drawer);
+  return d;
 }

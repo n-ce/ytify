@@ -1,7 +1,6 @@
-import { setConfig, config } from "@config";
+import { store, setConfig, setStore, t } from "@stores";
 import { CACHED_COLLECTION, getTracksMap } from "@modules/library";
 import { clearOpusCache } from "@modules/audioCache";
-import { setStore, t } from "@stores";
 import { downloadJSON, lsGetJSON, lsKeys, lsRemove, lsSetJSON } from "@utils";
 import { createSignal, lazy, Show } from "solid-js";
 import { render } from "@solidjs/web";
@@ -133,7 +132,7 @@ export default function Dropdown() {
           </li>
 
           <Show
-            when={config.dbsync}
+            when={store.config.dbsync}
             fallback={
               <li
                 onClick={() => {

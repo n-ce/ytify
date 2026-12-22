@@ -1,15 +1,14 @@
 import { For, Show, createMemo } from "solid-js";
-import { searchStore } from "@stores";
-import { config } from "@config";
+import { store } from "@stores";
 import Carousel from "@components/Carousel";
 import ListItem from "@components/ListItem";
 import StreamItem from "@components/StreamItem";
 
 export default function SearchResults() {
-  const isAllFilter = () => config.searchFilter === "all";
+  const isAllFilter = () => store.config.searchFilter === "all";
   const carouselItems = createMemo(() =>
     isAllFilter()
-      ? searchStore.results.filter(
+      ? store.search.results.filter(
           (i) =>
             i.type === "channel" ||
             i.type === "artist" ||
@@ -19,18 +18,18 @@ export default function SearchResults() {
   );
   const streamResults = createMemo(() =>
     isAllFilter()
-      ? searchStore.results.filter(
+      ? store.search.results.filter(
           (i) =>
             i.type !== "channel" &&
             i.type !== "artist" &&
             i.type !== "playlist",
         )
-      : searchStore.results,
+      : store.search.results,
   );
 
   return (
     <>
-      <Show when={searchStore.isLoading}>
+      <Show when={store.search.isLoading}>
         <i class="ri-loader-3-line loading-spinner"></i>
       </Show>
 
@@ -50,7 +49,7 @@ export default function SearchResults() {
                   ...(item as YTItem),
                   context: {
                     src: "search",
-                    id: searchStore.query,
+                    id: store.search.query,
                   },
                 }}
               />

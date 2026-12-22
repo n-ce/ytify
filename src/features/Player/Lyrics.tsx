@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup, createEffect } from "solid-js";
-import { playerStore, setPlayerStore, setStore, t } from "@stores";
+import { store, setStore, t } from "@stores";
 
 export default function (props: { onClose: () => void }) {
   const [lrcMap, setLrcMap] = createSignal<{ time?: number; text: string }[]>([
@@ -10,9 +10,9 @@ export default function (props: { onClose: () => void }) {
 
   createEffect(
     () => ({
-      title: playerStore.stream.title,
-      author: playerStore.stream.author,
-      id: playerStore.stream.id,
+      title: store.player.stream.title,
+      author: store.player.stream.author,
+      id: store.player.stream.id,
     }),
     ({ title, author, id }) => {
       if (!id) return;
@@ -29,14 +29,14 @@ export default function (props: { onClose: () => void }) {
 
       setLrcMap([{ text: t("loading") }]);
       setActiveLine(-1);
-      setPlayerStore((s) => {
-        s.lrcSync = undefined;
+      setStore((s) => {
+        s.player.lrcSync = undefined;
       });
 
       const params = new URLSearchParams({
         track_name: title,
         artist_name: author.slice(0, -8),
-        duration: (playerStore.fullDuration ?? "").toString(),
+        duration: (store.player.fullDuration ?? "").toString(),
       });
 
       void fetch(`https://lrclib.net/api/get?${params.toString()}`, {
@@ -53,7 +53,7 @@ export default function (props: { onClose: () => void }) {
           if (!active || !data) return;
           const lrc = data.syncedLyrics;
           const fetchedDuration = data.duration;
-          const localDuration = playerStore.fullDuration;
+          const localDuration = store.player.fullDuration;
 
           let offset = 0;
           if (fetchedDuration && localDuration) {
@@ -85,8 +85,8 @@ export default function (props: { onClose: () => void }) {
 
             setLrcMap(parsedLines);
 
-            setPlayerStore((s) => {
-              s.lrcSync = (d: number) => {
+            setStore((s) => {
+              s.player.lrcSync = (d: number) => {
                 if (!active) return;
                 let currentIndex = -1;
                 const { length } = parsedLines;
@@ -130,16 +130,16 @@ export default function (props: { onClose: () => void }) {
       return () => {
         active = false;
         controller.abort();
-        setPlayerStore((s) => {
-          s.lrcSync = undefined;
+        setStore((s) => {
+          s.player.lrcSync = undefined;
         });
       };
     },
   );
 
   onCleanup(() => {
-    setPlayerStore((s) => {
-      s.lrcSync = undefined;
+    setStore((s) => {
+      s.player.lrcSync = undefined;
     });
   });
 

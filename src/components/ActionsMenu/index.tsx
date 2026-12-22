@@ -10,18 +10,7 @@ import { LikeButton } from "@components/MediaPartials";
 import CollectionSelector from "./CollectionSelector";
 import StreamItem from "@components/StreamItem";
 import { isTopicAuthor, stripTopic } from "@utils";
-import {
-  setStore,
-  store,
-  t,
-  playerStore,
-  getList,
-  setListStore,
-  addToQueue,
-  queueStore,
-  setQueueStore,
-  openSubView,
-} from "@stores";
+import { setStore, store, t, getList, addToQueue, openSubView } from "@stores";
 
 export default function () {
   const isMusic = isTopicAuthor(store.actionsMenu?.author);
@@ -133,14 +122,14 @@ export default function () {
             const currentTitle = store.actionsMenu?.title;
             if (!id) return;
 
-            setQueueStore((s) => {
-              s.isLoading = true;
+            setStore((s) => {
+              s.queue.isLoading = true;
             });
             import("@modules/getRadio")
               .then((mod) => mod.default(id))
               .then((data) => {
-                setQueueStore((s) => {
-                  s.list = [];
+                setStore((s) => {
+                  s.queue.list = [];
                 });
                 addToQueue(
                   data.map((item) => ({
@@ -156,8 +145,8 @@ export default function () {
                 });
               })
               .finally(() => {
-                setQueueStore((s) => {
-                  s.isLoading = false;
+                setStore((s) => {
+                  s.queue.isLoading = false;
                 });
                 closeDialog();
               });
@@ -165,7 +154,7 @@ export default function () {
         >
           <i
             class={
-              queueStore.isLoading
+              store.queue.isLoading
                 ? "ri-loader-3-line loading-spinner"
                 : "ri-radio-line"
             }
@@ -180,8 +169,8 @@ export default function () {
             const { author, authorId } = store.actionsMenu as TrackItem;
 
             if (author)
-              setListStore((s) => {
-                s.name = isTopicAuthor(author)
+              setStore((s) => {
+                s.list.name = isTopicAuthor(author)
                   ? "Artist - " + stripTopic(author)
                   : "";
               });
@@ -240,7 +229,7 @@ export default function () {
         <li
           tabindex="7"
           onClick={() => {
-            const output = store.actionsMenu || playerStore.data;
+            const output = store.actionsMenu || store.player.data;
             const P = () => {
               let z!: HTMLDialogElement;
               onSettled(() => {

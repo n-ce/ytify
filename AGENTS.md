@@ -10,7 +10,7 @@ Tech stack: TypeScript, SolidJS, Vite, Bun, Cloudflare Workers (Durable Objects 
 
 ## 1. Zero-Bloat Budget (CRITICAL)
 
-- Target initial JS entry: <= 23.5 KB gzipped. Total bundle: < 200 KB gzipped.
+- Target initial JS entry: <= 42 KB gzipped (previously <= 23.5 KB gzipped on Solid 1.9). Total bundle: < 200 KB gzipped.
 - ZERO new npm dependencies without explicit consent. Use native Web APIs (OPFS, Web Audio, MediaSession) and CSS custom properties.
 - Do NOT add external UI, utility, or animation libraries (no lodash, no tailwind, no framer).
 

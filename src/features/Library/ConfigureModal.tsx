@@ -1,12 +1,7 @@
 import { For, onSettled } from "solid-js";
 import { Portal } from "@solidjs/web";
-import { t } from "@stores";
-import {
-  cachingMode,
-  librarySections,
-  setLibrarySection,
-  LibrarySectionKey,
-} from "@config";
+import { store, t, setLibrarySection } from "@stores";
+import { LibrarySectionKey } from "@config";
 
 interface SectionConfigItem {
   key: LibrarySectionKey;
@@ -31,7 +26,7 @@ const SECTIONS: SectionConfigItem[] = [
 
 /** The Cached section only exists while caching is enabled. */
 const visibleSections = () =>
-  cachingMode() === "off"
+  store.config.cachingMode === "off"
     ? SECTIONS.filter((item) => item.key !== "cached")
     : SECTIONS;
 
@@ -78,7 +73,7 @@ export default function ConfigureModal(props: { close: () => void }) {
         <div class="configure-modal-list">
           <For each={visibleSections()}>
             {(item) => {
-              const isChecked = () => librarySections()[item.key];
+              const isChecked = () => store.config.librarySections[item.key];
               return (
                 <div
                   class="configure-item"

@@ -5,11 +5,11 @@
 > we need to account for this using the trashHistory array
 */
 
-import { playerStore, addToQueue } from "@stores";
+import { store, addToQueue } from "@stores";
 import { convertSStoHHMMSS, isTopicAuthor } from "@utils";
 
 export default function (data: RecommendedVideo[]) {
-  const { isMusic, stream } = playerStore;
+  const { isMusic, stream } = store.player;
   const currentTitle = stream.title;
 
   const tracksToAdd: TrackItem[] = data

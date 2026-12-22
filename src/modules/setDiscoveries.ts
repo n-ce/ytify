@@ -1,12 +1,11 @@
-import { playerStore } from "@stores";
+import { store, setDrawer } from "@stores";
 import { convertSStoHHMMSS, shuffle } from "@utils";
 import { getCollection } from "@modules/library";
-import { drawer, setDrawer } from "@config";
 
 export default function (id: string, relatedStreams: RecommendedVideo[]) {
-  if (id !== playerStore.stream.id) return;
+  if (id !== store.player.stream.id) return;
 
-  const discovery = [...(drawer.discovery || [])];
+  const discovery = [...(store.drawer.discovery || [])];
 
   relatedStreams?.forEach((stream) => {
     if (stream.lengthSeconds < 100 || stream.lengthSeconds > 3000) return;

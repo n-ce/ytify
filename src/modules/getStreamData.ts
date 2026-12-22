@@ -1,4 +1,4 @@
-import { playerStore, setPlayerStore } from "@stores";
+import { store, setStore } from "@stores";
 import { shuffle } from "@utils";
 import { streamCache } from "./audioCache";
 
@@ -57,8 +57,8 @@ export default async function (
 
   async function getData() {
     // 1. Try current proxy first if available
-    if (playerStore.proxy) {
-      const p = playerStore.proxy || instances[0];
+    if (store.player.proxy) {
+      const p = store.player.proxy || instances[0];
       try {
         const data = await fetchData(p);
         data.proxy = p;
@@ -72,7 +72,7 @@ export default async function (
 
     // 2. One by one retry through all instances
     for (const proxy of instances) {
-      if (proxy === playerStore.proxy) continue;
+      if (proxy === store.player.proxy) continue;
       try {
         const data = await fetchData(proxy);
         data.proxy = proxy;
@@ -99,8 +99,8 @@ export default async function (
 
   if (data) {
     streamCache.set(id, data);
-    setPlayerStore((s) => {
-      s.proxy = data.proxy || "";
+    setStore((s) => {
+      s.player.proxy = data.proxy || "";
     });
     return data;
   }
