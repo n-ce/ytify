@@ -23,6 +23,14 @@ import {
   enforceCacheLimit,
   getCachedTrackIdsSync,
 } from "@modules/audioCache";
+import {
+  deleteTracks,
+  getAllTracks,
+  getTrack,
+  putTrack,
+  putTracks,
+  replaceAllTracks,
+} from "@modules/trackStore";
 
 /** The OPFS-backed "Cached" collection. Device-local: it never syncs. */
 export const CACHED_COLLECTION = "cached";
@@ -128,8 +136,7 @@ export const getCollectionsKeys = () => {
   ];
 };
 
-export const getTracksMap = (): Collection =>
-  lsGetJSON<Collection>("library_tracks", {});
+export const getTracksMap = (): Collection => getAllTracks();
 
 export const getCollection = (name: string) =>
   lsGetJSON<string[]>("library_" + name, []);
@@ -207,23 +214,19 @@ const getReferencedTrackIds = (exclude?: string) => {
 
 /** Drops library metadata for the given tracks once nothing references them. */
 const pruneOrphanTracks = (ids: string[]) => {
-  const tracks = getTracksMap();
   const referenced = getReferencedTrackIds();
-  let pruned = false;
+  const toDelete: string[] = [];
 
   for (const id of ids) {
     if (referenced.has(id)) continue;
-    if (tracks[id]) {
-      delete tracks[id];
-      pruned = true;
-    }
+    if (getTrack(id)) toDelete.push(id);
   }
 
-  if (pruned) saveTracksMap(tracks);
+  if (toDelete.length > 0) void deleteTracks(toDelete);
 };
 
 export function saveTracksMap(tracks: Collection) {
-  lsSetJSON("library_tracks", tracks);
+  void replaceAllTracks(tracks);
 }
 
 export function saveCollection(name: string, collection: string[]) {
@@ -277,18 +280,16 @@ export function removeAlbumFromLibrary(albumId: string) {
 export function recordTrackPlay(track: TrackItem) {
   if (!track?.id) return;
   const { id } = track;
-  const tracks = getTracksMap();
 
-  if (!tracks[id]) {
-    tracks[id] = {
+  if (!getTrack(id)) {
+    void putTrack({
       id: track.id,
       title: track.title,
       duration: track.duration,
       author: track.author,
       authorId: track.authorId || "",
       modified: Date.now(),
-    };
-    saveTracksMap(tracks);
+    });
   }
 
   setStore((s) => {
@@ -359,10 +360,10 @@ export function addToCollection(name: string, data: TrackItem[]) {
   if (!data.some((item) => item?.id)) return;
 
   const collection = getCollection(name);
-  const tracks = getTracksMap();
   const prepend = ["history", "favorites", "liked"].includes(name);
   const deviceLocal = name === CACHED_COLLECTION;
   const now = Date.now();
+  const toSave: TrackItem[] = [];
 
   for (const item of data) {
     if (!item?.id) continue;
@@ -374,17 +375,18 @@ export function addToCollection(name: string, data: TrackItem[]) {
     if (prepend) collection.unshift(id);
     else collection.push(id);
 
-    if (!tracks[id]) {
-      tracks[id] = item;
+    const existing = getTrack(id);
+    if (!existing) {
+      toSave.push({ ...item, modified: item.modified || now });
+    } else if (!existing.modified) {
+      toSave.push({ ...existing, modified: now });
     }
-
-    tracks[id].modified = tracks[id].modified || now;
 
     if (!deviceLocal) syncLibrary("add", id);
   }
 
   saveCollection(name, collection);
-  saveTracksMap(tracks);
+  if (toSave.length > 0) void putTracks(toSave);
   metaUpdater(name);
 
   if (deviceLocal) syncAudioCache(data.map((item) => item?.id).filter(Boolean));
@@ -394,7 +396,6 @@ export function addToCollection(name: string, data: TrackItem[]) {
 
 export function removeFromCollection(name: string, ids: string[]) {
   const collection = getCollection(name);
-  const tracks = getTracksMap();
   const deviceLocal = name === CACHED_COLLECTION;
   const removed = ids.filter((id) => collection.includes(id));
 
@@ -411,15 +412,16 @@ export function removeFromCollection(name: string, ids: string[]) {
 
   // Counted after the write so the collection no longer vouches for its own ids.
   const references = getReferencedTrackIds(name);
+  const toDelete: string[] = [];
 
   for (const id of removed) {
     if (references.has(id)) continue;
 
-    delete tracks[id];
+    toDelete.push(id);
     if (!deviceLocal) syncLibrary("remove", id);
   }
 
-  saveTracksMap(tracks);
+  if (toDelete.length > 0) void deleteTracks(toDelete);
   metaUpdater(name);
 
   if (deviceLocal) removed.forEach((id) => deleteCachedOpus(id));
@@ -435,16 +437,16 @@ export function deleteCollection(name: string) {
   if (deviceLocal) clearOpusCache();
 
   const references = getReferencedTrackIds(name);
-  const tracks = getTracksMap();
+  const toDelete: string[] = [];
 
   for (const id of ids) {
     if (references.has(id)) continue;
 
-    delete tracks[id];
+    toDelete.push(id);
     if (!deviceLocal) syncLibrary("remove", id);
   }
 
-  saveTracksMap(tracks);
+  if (toDelete.length > 0) void deleteTracks(toDelete);
 
   if (!deviceLocal) {
     if (store.config.dbsync) {
@@ -739,8 +741,8 @@ export function cleanseLibraryData() {
     lsSetJSON("drawer", storedDrawer);
   }
 
-  // 1. Get all tracks from library_tracks
-  const rawTracks = lsGetJSON<Collection>("library_tracks", {});
+  // 1. Get all tracks from trackStore
+  const rawTracks = getTracksMap();
 
   // 2. Identify all valid track IDs by checking all collections and cached tracks
   const collections = getCollectionsKeys();

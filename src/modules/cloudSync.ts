@@ -8,6 +8,12 @@ import {
 } from "@modules/library";
 import { getCachedTrackIdsSync } from "@modules/audioCache";
 import {
+  getAllTracks,
+  hasTrack,
+  putTracks,
+  replaceAllTracks,
+} from "@modules/trackStore";
+import {
   lsGet,
   lsGetJSON,
   lsKeys,
@@ -32,6 +38,7 @@ type SyncItem = { id: string };
 interface LibrarySnapshot {
   meta: Meta;
   tracks: Collection;
+  trackIds?: string[];
   deletedCollections?: Record<string, number>;
   deletedTracks?: Record<string, number>;
   [key: string]:
@@ -47,9 +54,66 @@ interface LibrarySnapshot {
 interface DeltaPayload {
   meta: Partial<Meta>;
   addedOrUpdatedTracks: Collection;
+  addedTrackIds?: string[];
   deletedTrackIds: string[];
   updatedCollections: Record<string, CollectionData>;
   deletedCollectionNames: string[];
+  trackIds?: string[];
+}
+
+// --- Confirmed Shared-Track Tracking (prevents re-uploading known metadata) ---
+
+const CONFIRMED_KEY = "dbsync_confirmed_tracks";
+
+function getConfirmedTrackIds(): Set<string> {
+  return new Set(lsGetJSON<string[]>(CONFIRMED_KEY, []));
+}
+
+function markTracksConfirmed(ids: string[]): void {
+  if (ids.length === 0) return;
+  const confirmed = getConfirmedTrackIds();
+  let changed = false;
+  for (const id of ids) {
+    if (id && !confirmed.has(id)) {
+      confirmed.add(id);
+      changed = true;
+    }
+  }
+  if (changed) lsSetJSON(CONFIRMED_KEY, Array.from(confirmed));
+}
+
+async function hydrateMissingTracks(ids: string[]): Promise<void> {
+  const missing = unique(ids.filter((id) => Boolean(id) && !hasTrack(id)));
+  if (missing.length === 0) return;
+
+  const BATCH_SIZE = 100;
+  const fetched: TrackItem[] = [];
+  const confirmed: string[] = [];
+
+  for (let i = 0; i < missing.length; i += BATCH_SIZE) {
+    const chunk = missing.slice(i, i + BATCH_SIZE);
+    try {
+      const res = await fetch(`${store.api}/tracks/batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: chunk }),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as { tracks?: Collection };
+      const map = data?.tracks || {};
+      for (const [id, track] of Object.entries(map)) {
+        if (track?.id && track.title) {
+          fetched.push({ ...track, id });
+          confirmed.push(id);
+        }
+      }
+    } catch (err) {
+      console.warn("[cloudSync] Failed to hydrate missing tracks:", err);
+    }
+  }
+
+  if (fetched.length > 0) await putTracks(fetched);
+  if (confirmed.length > 0) markTracksConfirmed(confirmed);
 }
 
 // --- List & Track Merging Helpers ---
@@ -87,11 +151,17 @@ export async function pullFullLibrary(userId: string): Promise<void> {
   const snapshot = (await response.json()) as LibrarySnapshot;
 
   for (const key of lsKeys("library_")) {
-    if (!isDeviceLocalKey(key)) lsRemove(key);
+    if (!isDeviceLocalKey(key) && key !== "library_tracks") lsRemove(key);
   }
 
   for (const key in snapshot) {
-    if (key === "deletedCollections" || key === "deletedTracks") continue;
+    if (
+      key === "deletedCollections" ||
+      key === "deletedTracks" ||
+      key === "tracks" ||
+      key === "trackIds"
+    )
+      continue;
     if (isDeviceLocalKey(`library_${key}`)) continue;
     const value = snapshot[key];
     if (value !== undefined) {
@@ -99,6 +169,29 @@ export async function pullFullLibrary(userId: string): Promise<void> {
       lsSetJSON(storageKey, value);
     }
   }
+
+  const incomingTracks: Collection = {};
+  const remoteTrackMap = snapshot.tracks || {};
+  for (const [id, track] of Object.entries(remoteTrackMap)) {
+    if (track?.title) incomingTracks[id] = { ...track, id };
+  }
+
+  // Preserve metadata for locally OPFS-cached audio so it is never stranded.
+  const localTracks = getAllTracks();
+  for (const id of getCachedTrackIdsSync()) {
+    if (!incomingTracks[id] && localTracks[id]) {
+      incomingTracks[id] = localTracks[id];
+    }
+  }
+
+  await replaceAllTracks(incomingTracks);
+  markTracksConfirmed(Object.keys(incomingTracks).filter((id) => Boolean(remoteTrackMap[id]?.title)));
+
+  const allRemoteIds = unique([
+    ...(snapshot.trackIds || []),
+    ...Object.keys(remoteTrackMap),
+  ]);
+  await hydrateMissingTracks(allRemoteIds);
 }
 
 export async function pushFullLibrary(userId: string): Promise<void> {
@@ -106,7 +199,7 @@ export async function pushFullLibrary(userId: string): Promise<void> {
   const now = Date.now();
 
   for (const key of lsKeys("library_")) {
-    if (isDeviceLocalKey(key)) continue;
+    if (isDeviceLocalKey(key) || key === "library_tracks") continue;
     try {
       const val = lsGet(key);
       if (val) {
@@ -118,6 +211,8 @@ export async function pushFullLibrary(userId: string): Promise<void> {
       console.warn(`Failed to parse ${key} during sync push`, e);
     }
   }
+
+  snapshot.tracks = getAllTracks();
 
   if (!snapshot.meta) {
     snapshot.meta = getMeta();
@@ -131,7 +226,7 @@ export async function pushFullLibrary(userId: string): Promise<void> {
         snapshot.tracks[id].modified = now;
       }
     }
-    lsSetJSON("library_tracks", snapshot.tracks);
+    await replaceAllTracks(snapshot.tracks);
   }
   for (const key in snapshot) {
     if (
@@ -150,6 +245,10 @@ export async function pushFullLibrary(userId: string): Promise<void> {
 
   if (!response.ok) {
     throw new Error(`Failed to push library: ${response.statusText}`);
+  }
+
+  if (snapshot.tracks) {
+    markTracksConfirmed(Object.keys(snapshot.tracks));
   }
 }
 
@@ -220,7 +319,7 @@ export async function runSync(
     const remoteMeta = pullResult.serverMeta;
 
     if (pullResult.delta) {
-      applyDelta(
+      await applyDelta(
         pullResult.delta,
         pullResult.isFullTrackSync || isInitialSync,
         isInitialSync,
@@ -242,20 +341,25 @@ export async function runSync(
     const deltaPayload: DeltaPayload = {
       meta: {},
       addedOrUpdatedTracks: {},
+      addedTrackIds: [],
       deletedTrackIds: [],
       updatedCollections: {},
       deletedCollectionNames: [],
     };
 
-    // Tracks logic: push dirty tracks
+    // Tracks logic: always send dirty IDs in addedTrackIds, but only send full
+    // metadata for tracks not yet confirmed with the shared tracks store.
     const hasDirtyTracks =
       currentDirtyTracks.added.length > 0 ||
       currentDirtyTracks.deleted.length > 0;
 
     if (hasDirtyTracks) {
+      const confirmed = getConfirmedTrackIds();
       currentDirtyTracks.added.forEach((id) => {
-        if (currentTracks[id])
+        deltaPayload.addedTrackIds!.push(id);
+        if (currentTracks[id] && !confirmed.has(id)) {
           deltaPayload.addedOrUpdatedTracks[id] = currentTracks[id];
+        }
       });
       deltaPayload.deletedTrackIds = currentDirtyTracks.deleted;
       deltaPayload.meta.tracks = Date.now();
@@ -310,6 +414,13 @@ export async function runSync(
       throw new Error(`Failed to push delta: ${putResponse.statusText}`);
     }
 
+    const putResult = (await putResponse.json().catch(() => ({}))) as {
+      confirmedTrackIds?: string[];
+    };
+    if (putResult?.confirmedTrackIds?.length) {
+      markTracksConfirmed(putResult.confirmedTrackIds);
+    }
+
     clearDirtyTracks(currentDirtyTracks);
     clearDeletedCollections(currentDirtyCollections.deleted);
     setStore((s) => {
@@ -337,7 +448,7 @@ export async function runSync(
   }
 }
 
-function applyDelta(
+async function applyDelta(
   delta: DeltaPayload,
   isFullTrackSync?: boolean,
   isInitialSync?: boolean,
@@ -367,16 +478,28 @@ function applyDelta(
   const cachedIds = getCachedTrackIdsSync();
   const isCacheOnly = (id: string) => cachedIds.includes(id);
 
+  const remoteTracks = delta.addedOrUpdatedTracks || {};
+  const remoteValidTracks: Collection = {};
+  for (const [id, track] of Object.entries(remoteTracks)) {
+    if (track?.title) remoteValidTracks[id] = { ...track, id };
+  }
+
   if (isFullTrackSync) {
-    const mergedTracks: Collection = { ...delta.addedOrUpdatedTracks };
+    const mergedTracks: Collection = { ...remoteValidTracks };
 
     // Preserve any local tracks that were not on the server
+    const remoteIdSet = new Set([
+      ...(delta.trackIds || []),
+      ...Object.keys(remoteTracks),
+    ]);
     for (const [id, track] of Object.entries(localTracks)) {
-      if (!mergedTracks[id]) {
+      if (!mergedTracks[id] && !remoteIdSet.has(id)) {
         mergedTracks[id] = track;
         if (!dirtyTracks.added.includes(id)) {
           dirtyTracks.added.push(id);
         }
+      } else if (!mergedTracks[id]) {
+        mergedTracks[id] = track;
       }
     }
 
@@ -388,14 +511,22 @@ function applyDelta(
     saveDirtyTracks(dirtyTracks);
     localTracks = mergedTracks;
   } else {
-    Object.assign(localTracks, delta.addedOrUpdatedTracks);
+    Object.assign(localTracks, remoteValidTracks);
     delta.deletedTrackIds.forEach((id) => {
       if (isCacheOnly(id)) return;
       delete localTracks[id];
     });
   }
 
-  lsSetJSON("library_tracks", localTracks);
+  await replaceAllTracks(localTracks);
+  markTracksConfirmed(Object.keys(remoteValidTracks));
+
+  // Hydrate any server-referenced IDs missing from local IDB.
+  const missingCandidates = unique([
+    ...(delta.trackIds || []),
+    ...Object.keys(remoteTracks),
+  ]).filter((id) => !dirtyTracks.deleted.includes(id));
+  await hydrateMissingTracks(missingCandidates);
 
   const currentMeta = getMeta();
 
@@ -496,6 +627,7 @@ export function cleanupSyncState() {
   lsRemove("dbsync_account");
   lsRemove("dbsync_dirty_tracks");
   lsRemove("dbsync_dirty_collections");
+  lsRemove(CONFIRMED_KEY);
   if (syncTimeout) {
     clearTimeout(syncTimeout);
     syncTimeout = null;

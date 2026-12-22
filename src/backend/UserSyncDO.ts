@@ -17,16 +17,24 @@ type CollectionData = unknown[];
 interface LibrarySnapshot {
   meta: Meta;
   tracks: Collection;
+  trackIds?: string[];
   [key: string]:
-    Collection | Meta | CollectionData | number | string | undefined;
+    | Collection
+    | Meta
+    | CollectionData
+    | number
+    | string
+    | undefined;
 }
 
 interface DeltaPayload {
   meta: Partial<Meta>;
   addedOrUpdatedTracks: Collection;
+  addedTrackIds?: string[];
   deletedTrackIds: string[];
   updatedCollections: Record<string, CollectionData>;
   deletedCollectionNames: string[];
+  trackIds?: string[];
 }
 
 const JSON_HEADER = { "Content-Type": "application/json" };
@@ -155,7 +163,9 @@ export class UserSyncDO {
       this.sql.exec<{ c: number }>("SELECT count(*) as c FROM meta").one().c >
         0 ||
       this.sql.exec<{ c: number }>("SELECT count(*) as c FROM tracks").one().c >
-        0
+        0 ||
+      this.sql.exec<{ c: number }>("SELECT count(*) as c FROM user_tracks").one()
+        .c > 0
     );
   }
 
@@ -176,6 +186,7 @@ export class UserSyncDO {
       .exec<{ track_id: string }>("SELECT track_id FROM user_tracks")
       .toArray()
       .map((r) => r.track_id);
+    snapshot.trackIds = ids;
     const local = new Map(
       this.sql
         .exec<{ id: string; data: string }>("SELECT id, data FROM tracks")
@@ -184,15 +195,11 @@ export class UserSyncDO {
     );
 
     for (const id of ids) {
-      const track = local.get(id) || {
-        id,
-        title: "",
-        duration: "",
-        author: "",
-        authorId: "",
-      };
-      track.id = id;
-      snapshot.tracks[id] = track;
+      const track = local.get(id);
+      if (track) {
+        track.id = id;
+        snapshot.tracks[id] = track;
+      }
     }
 
     for (const r of this.sql
@@ -228,6 +235,15 @@ export class UserSyncDO {
         );
       }
       this.recordRelations(Object.values(snapshot.tracks || {}));
+      if (snapshot.trackIds?.length) {
+        for (const id of snapshot.trackIds) {
+          this.sql.exec(
+            "INSERT OR REPLACE INTO user_tracks (track_id, added_at) VALUES (?, ?)",
+            id,
+            now,
+          );
+        }
+      }
       for (const [k, v] of Object.entries(snapshot)) {
         if (
           !["meta", "tracks", "deletedCollections", "deletedTracks"].includes(
@@ -272,7 +288,19 @@ export class UserSyncDO {
           });
         }
         if (m === "PUT") {
-          this.setFullSnapshot((await request.json()) as LibrarySnapshot);
+          const sharedOnly = request.headers.get("X-Shared-Tracks-Only") === "1";
+          const snapshot = (await request.json()) as LibrarySnapshot;
+          if (sharedOnly) {
+            const ids = Array.from(
+              new Set([
+                ...(snapshot.trackIds || []),
+                ...Object.keys(snapshot.tracks || {}),
+              ]),
+            );
+            this.setFullSnapshot({ ...snapshot, tracks: {}, trackIds: ids });
+          } else {
+            this.setFullSnapshot(snapshot);
+          }
           return new Response(null, { status: 204, headers: JSON_HEADER });
         }
         return new Response(`Method ${m} not allowed`, { status: 405 });
@@ -322,10 +350,14 @@ export class UserSyncDO {
 
           const clientTracksTs = clientMeta.tracks || 0;
           const trackCount = this.sql
-            .exec<{ c: number }>("SELECT count(*) as c FROM tracks")
+            .exec<{ c: number }>("SELECT count(*) as c FROM user_tracks")
             .one().c;
 
           if (clientTracksTs === 0 && trackCount > 0) {
+            delta.trackIds = this.sql
+              .exec<{ track_id: string }>("SELECT track_id FROM user_tracks")
+              .toArray()
+              .map((r) => r.track_id);
             for (const r of this.sql
               .exec<{ id: string; data: string }>("SELECT id, data FROM tracks")
               .toArray()) {
@@ -335,6 +367,17 @@ export class UserSyncDO {
             hasChanges = true;
             isFullTrackSync = true;
           } else if (trackCount > 0) {
+            const changedIds = this.sql
+              .exec<{ track_id: string }>(
+                "SELECT track_id FROM user_tracks WHERE added_at > ?",
+                clientTracksTs,
+              )
+              .toArray()
+              .map((r) => r.track_id);
+            if (changedIds.length > 0) {
+              delta.trackIds = changedIds;
+              hasChanges = true;
+            }
             for (const r of this.sql
               .exec<{ id: string; data: string; modified: number }>(
                 "SELECT id, data, modified FROM tracks WHERE modified > ?",
@@ -402,6 +445,7 @@ export class UserSyncDO {
         }
 
         if (m === "PUT") {
+          const sharedOnly = request.headers.get("X-Shared-Tracks-Only") === "1";
           const delta = (await request.json()) as DeltaPayload;
           const now = Date.now();
 
@@ -414,12 +458,14 @@ export class UserSyncDO {
                 delta.addedOrUpdatedTracks,
               )) {
                 track.modified = Math.max(track.modified || 0, now);
-                this.sql.exec(
-                  "INSERT OR REPLACE INTO tracks (id, data, modified) VALUES (?, ?, ?)",
-                  id,
-                  JSON.stringify(track),
-                  track.modified,
-                );
+                if (!sharedOnly) {
+                  this.sql.exec(
+                    "INSERT OR REPLACE INTO tracks (id, data, modified) VALUES (?, ?, ?)",
+                    id,
+                    JSON.stringify(track),
+                    track.modified,
+                  );
+                }
                 this.sql.exec("DELETE FROM deleted_tracks WHERE id = ?", id);
               }
               this.sql.exec(
@@ -427,6 +473,22 @@ export class UserSyncDO {
                 now,
               );
               this.recordRelations(Object.values(delta.addedOrUpdatedTracks));
+            }
+
+            if (delta.addedTrackIds?.length) {
+              for (const id of delta.addedTrackIds) {
+                if (!id) continue;
+                this.sql.exec(
+                  "INSERT OR REPLACE INTO user_tracks (track_id, added_at) VALUES (?, ?)",
+                  id,
+                  now,
+                );
+                this.sql.exec("DELETE FROM deleted_tracks WHERE id = ?", id);
+              }
+              this.sql.exec(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('tracks', ?)",
+                now,
+              );
             }
 
             if (delta.deletedTrackIds?.length) {

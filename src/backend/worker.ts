@@ -9,7 +9,9 @@ import getSearchSuggestions from "./getSearchSuggestions.js";
 import getSimilar from "./getSimilar.js";
 import getSubFeed from "./getSubFeed.js";
 import getSongData from "./getSongData.js";
+import { getSharedTracks, upsertSharedTracks } from "./sharedTracks.js";
 import type {
+  D1Database,
   DurableObjectNamespace,
   ExecutionContext,
 } from "@cloudflare/workers-types";
@@ -18,6 +20,7 @@ export { UserSyncDO } from "./UserSyncDO.ts";
 
 export interface Env {
   USER_SYNC_DO?: DurableObjectNamespace;
+  TRACKS_DB?: D1Database;
   INTERNAL_TOKEN?: string;
   CATALOG_BASE_URL?: string;
 }
@@ -190,6 +193,43 @@ export default {
       });
     }
 
+    // --- Shared D1 Tracks Lookup Route ---
+    if (path === "tracks/batch" || path === "tracks") {
+      if (!env.TRACKS_DB) {
+        return new Response(JSON.stringify({ tracks: {} }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      let ids: string[] = [];
+      if (request.method === "POST") {
+        const body = (await request.json().catch(() => null)) as {
+          ids?: string[];
+        } | null;
+        if (Array.isArray(body?.ids)) ids = body.ids;
+      } else if (request.method === "GET") {
+        ids = (searchParams.get("ids") || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      } else {
+        return new Response(JSON.stringify({ error: "Method Not Allowed" }), {
+          status: 405,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const tracks = await getSharedTracks(env.TRACKS_DB, ids);
+      return jsonCachedResponse(
+        { tracks },
+        corsHeaders,
+        "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400",
+        request,
+        ctx,
+      );
+    }
+
     // --- Durable Object Sync & Library Routes ---
     const syncMatch = path.match(
       /^(sync|library)\/([a-fA-F0-9]{64}|[a-zA-Z0-9_-]+)/,
@@ -205,15 +245,66 @@ export default {
         );
       }
 
+      const routeKind = syncMatch[1];
       const userHash = syncMatch[2];
       const doId = env.USER_SYNC_DO.idFromName(userHash);
       const stub = env.USER_SYNC_DO.get(doId);
 
       try {
-        const doResponse = (await stub.fetch(request as any)) as any;
+        let forwardRequest: Request = request;
+        let confirmedTrackIds: string[] = [];
+
+        if (request.method === "PUT" && env.TRACKS_DB) {
+          const rawBody = await request.text();
+          const parsed = JSON.parse(rawBody || "{}") as Record<string, any>;
+          const trackMap =
+            routeKind === "sync"
+              ? parsed?.addedOrUpdatedTracks
+              : parsed?.tracks;
+          const trackList =
+            trackMap && typeof trackMap === "object"
+              ? Object.values(trackMap)
+              : [];
+
+          if (trackList.length > 0) {
+            confirmedTrackIds = await upsertSharedTracks(
+              env.TRACKS_DB,
+              trackList as any[],
+            );
+          }
+
+          const headers = new Headers(request.headers);
+          if (confirmedTrackIds.length > 0) {
+            headers.set("X-Shared-Tracks-Only", "1");
+          }
+          forwardRequest = new Request(request.url, {
+            method: request.method,
+            headers,
+            body: rawBody,
+          });
+        }
+
+        const doResponse = (await stub.fetch(forwardRequest as any)) as any;
         const responseHeaders = new Headers(doResponse.headers);
         for (const [key, value] of Object.entries(corsHeaders)) {
           responseHeaders.set(key, value);
+        }
+
+        if (
+          request.method === "PUT" &&
+          routeKind === "sync" &&
+          doResponse.ok &&
+          confirmedTrackIds.length > 0
+        ) {
+          const bodyData = (await doResponse.json().catch(() => ({}))) as Record<
+            string,
+            unknown
+          >;
+          bodyData.confirmedTrackIds = confirmedTrackIds;
+          return new Response(JSON.stringify(bodyData), {
+            status: doResponse.status,
+            headers: responseHeaders,
+          });
         }
 
         return new Response(doResponse.body, {

@@ -25,3 +25,9 @@ deleted_classes = ["StreamGateDO"]
 [[migrations]]
 tag = "v4"
 deleted_classes = ["CatalogDO"]
+
+# Uncomment after running: npx wrangler d1 create ytify-tracks
+# [[d1_databases]]
+# binding = "TRACKS_DB"
+# database_name = "ytify-tracks"
+# database_id = "PASTE_DATABASE_ID_HERE"

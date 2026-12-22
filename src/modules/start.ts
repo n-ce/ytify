@@ -7,6 +7,7 @@ import {
 } from "@modules/library";
 import { player } from "@modules/playback";
 import { getCachedTrackIds } from "@modules/audioCache";
+import { initTrackStore } from "@modules/trackStore";
 
 export default async function () {
   // Handle /s/:id, /:prefix/:slug, /album/:id, /artist/:id, /channel/:id, /playlist/:id URLs by transforming them internally
@@ -113,6 +114,7 @@ export default async function () {
     });
   }
 
+  await initTrackStore();
   seedReservedCollections();
   cleanseLibraryData();
 
