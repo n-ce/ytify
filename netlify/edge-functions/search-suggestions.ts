@@ -31,9 +31,8 @@ export default async (request: Request, _context: Context) => {
 
   try {
     if (music) {
-      // YouTube Music suggestions (YTMUSIC / WEB_REMIX)
       const res = await fetch(
-        `https://music.youtube.com/youtubei/v1/music/get_search_suggestions?alt=json&key=AIzaSyAO_FJ2Slq_6k8J8vX1Q1Q1Q1Q1Q1Q1Q`,
+        "https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false",
         {
           method: "POST",
           headers: {
@@ -47,7 +46,7 @@ export default async (request: Request, _context: Context) => {
             context: {
               client: {
                 clientName: "WEB_REMIX",
-                clientVersion: "1.20250219.01.00",
+                clientVersion: "1.20261201.01.00",
                 hl: "en",
                 gl: "US",
               },
@@ -57,57 +56,68 @@ export default async (request: Request, _context: Context) => {
         },
       );
 
-      const text = await res.text();
-      const data = safeParseJson(text, []);
+      if (!res.ok) {
+        return new Response(JSON.stringify([]), {
+          status: res.status,
+          headers: {
+            "content-type": "application/json",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
 
-      // Parse YTMUSIC response
+      const data = safeParseJson(await res.text(), {});
       const suggestions =
         data.contents?.[0]?.searchSuggestionsSectionRenderer?.contents
-          ?.map((s: any) => {
-            const renderer = s.searchSuggestionRenderer;
-            if (!renderer) return null;
-            return (
-              renderer.suggestion?.runs?.map((r: any) => r.text).join("") ||
-              null
-            );
-          })
+          ?.map(
+            (s: any) =>
+              s.searchSuggestionRenderer?.suggestion?.runs
+                ?.map((r: any) => r.text)
+                .join("") || null,
+          )
           .filter(Boolean) || [];
 
       return new Response(JSON.stringify(suggestions), {
-        headers: cacheHeaders,
+        headers:
+          suggestions.length > 0
+            ? cacheHeaders
+            : {
+                "content-type": "application/json",
+                "Cache-Control": "no-store",
+              },
       });
     } else {
-      // General YouTube suggestions (WEB)
-      // Mirroring youtubei.js getSearchSuggestions implementation
       const suggestUrl = new URL(
-        "https://suggestqueries-clients6.youtube.com/complete/search",
+        "https://suggestqueries.google.com/complete/search",
       );
-      suggestUrl.searchParams.set("client", "youtube");
-      suggestUrl.searchParams.set("gs_ri", "youtube");
-      suggestUrl.searchParams.set("gs_id", "0");
-      suggestUrl.searchParams.set("cp", "0");
+      suggestUrl.searchParams.set("client", "firefox");
       suggestUrl.searchParams.set("ds", "yt");
-      suggestUrl.searchParams.set(
-        "sugexp",
-        "ytzpb5_e2,ytpo.bo.lqp.elu=1,ytpo.bo.lqp.ecsc=1,ytpo.bo.lqp.mcsc=3,ytpo.bo.lqp.mec=1,ytpo.bo.lqp.rw=0.8,ytpo.bo.lqp.fw=0.2,ytpo.bo.lqp.szp=1,ytpo.bo.lqp.mz=3,ytpo.bo.lqp.al=en_us,ytpo.bo.lqp.zrm=1,ytpo.bo.lqp.er=1,ytpo.bo.ro.erl=1,ytpo.bo.ro.mlus=3,ytpo.bo.ro.erls=3,ytpo.bo.qfo.mlus=3,ytzprp.ppp.e=1,ytzprp.ppp.st=772,ytzprp.ppp.p=5",
-      );
       suggestUrl.searchParams.set("hl", "en");
       suggestUrl.searchParams.set("gl", "US");
       suggestUrl.searchParams.set("q", q);
 
       const res = await fetch(suggestUrl.toString());
-      const text = await res.text();
+      if (!res.ok) {
+        return new Response(JSON.stringify([]), {
+          status: res.status,
+          headers: {
+            "content-type": "application/json",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
 
-      // youtubei.js parses window.google.ac.h(...)
-      const jsonText = text.replace("window.google.ac.h(", "").slice(0, -1);
-      const data = safeParseJson(jsonText, []);
-      const suggestions =
-        Array.isArray(data) && Array.isArray(data[1])
-          ? data[1].map((s: any) => s[0])
-          : [];
+      const data = safeParseJson(await res.text(), []);
+      const suggestions = Array.isArray(data?.[1]) ? data[1] : [];
 
       return new Response(JSON.stringify(suggestions), {
-        headers: cacheHeaders,
+        headers:
+          suggestions.length > 0
+            ? cacheHeaders
+            : {
+                "content-type": "application/json",
+                "Cache-Control": "no-store",
+              },
       });
     }
   } catch (error) {

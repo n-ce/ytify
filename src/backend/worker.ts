@@ -4,11 +4,11 @@ import getCatalog from "./getCatalog.js";
 import getChannel from "./getChannel.js";
 import getFeatured from "./getFeatured.js";
 import getPlaylist from "./getPlaylist.js";
-import getSearch from "./getSearch.js";
+// import getSearch from "./getSearch.js";
 import getSearchSuggestions from "./getSearchSuggestions.js";
 import getSimilar from "./getSimilar.js";
 import getSubFeed from "./getSubFeed.js";
-import getSongData from "./getSongData.js";
+// import getSongData from "./getSongData.js";
 import { getSharedTracks, upsertSharedTracks } from "./sharedTracks.js";
 import type {
   D1Database,
@@ -74,10 +74,8 @@ export default {
   ): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    const allowedOrigin =
-      origin && ALLOWED_ORIGINS.includes(origin)
-        ? origin
-        : "https://ytify.pp.ua";
+    const isAllowedOrigin = Boolean(origin && ALLOWED_ORIGINS.includes(origin));
+    const allowedOrigin = isAllowedOrigin ? origin! : "https://ytify.pp.ua";
 
     const corsHeaders: Record<string, string> = {
       "Access-Control-Allow-Origin": allowedOrigin,
@@ -91,6 +89,17 @@ export default {
 
     const path = url.pathname.replace(/^\/api\//, "").replace(/^\/+/, "");
     const searchParams = url.searchParams;
+
+    // Require an allowed Origin for search and search-suggestions (checked before cache)
+    if (
+      (path === "search" || path === "search-suggestions") &&
+      !isAllowedOrigin
+    ) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // Edge cache lookup for public GET queries
     const edgeCache = getEdgeCache();
@@ -296,10 +305,9 @@ export default {
           doResponse.ok &&
           confirmedTrackIds.length > 0
         ) {
-          const bodyData = (await doResponse.json().catch(() => ({}))) as Record<
-            string,
-            unknown
-          >;
+          const bodyData = (await doResponse
+            .json()
+            .catch(() => ({}))) as Record<string, unknown>;
           bodyData.confirmedTrackIds = confirmedTrackIds;
           return new Response(JSON.stringify(bodyData), {
             status: doResponse.status,
@@ -424,34 +432,14 @@ export default {
           break;
         }
         case "songdata": {
-          if (request.method !== "GET") {
-            return new Response(
-              JSON.stringify({ error: "Method Not Allowed" }),
-              {
-                status: 405,
-                headers: { ...corsHeaders, "Content-Type": "application/json" },
-              },
-            );
-          }
-          const idsParam =
-            searchParams.get("ids") || searchParams.get("id") || "";
-          const ids = idsParam
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean);
-
-          if (ids.length === 0) {
-            return new Response(
-              JSON.stringify({ error: "Missing ids parameter" }),
-              {
-                status: 400,
-                headers: { ...corsHeaders, "Content-Type": "application/json" },
-              },
-            );
-          }
-
-          data = await getSongData(ids);
-          break;
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+            },
+          });
         }
         case "playlist": {
           const id = searchParams.get("id");
@@ -461,11 +449,14 @@ export default {
           break;
         }
         case "search": {
-          const q = searchParams.get("q");
-          const f = searchParams.get("f");
-          if (!q) throw new Error("Missing q parameter");
-          data = await getSearch({ q, f: f || undefined });
-          break;
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+            },
+          });
         }
         case "search-suggestions": {
           const q = searchParams.get("q");
@@ -503,19 +494,22 @@ export default {
           });
       }
 
-      return new Response(JSON.stringify(data), {
-        status: 200,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json",
-          "Cache-Control":
-            path === "search" || path === "search-suggestions"
-              ? "public, max-age=3600, s-maxage=3600, stale-while-revalidate=1800"
-              : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400",
-        },
-      });
+      return jsonCachedResponse(
+        data,
+        corsHeaders,
+        path === "search-suggestions"
+          ? "public, max-age=3600, s-maxage=3600, stale-while-revalidate=1800"
+          : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400",
+        request,
+        ctx,
+      );
     } catch (error: any) {
-      console.error(`Error processing path ${path}:`, error);
+      console.error(`Error processing path ${path}:`, {
+        message: error?.message,
+        status: error?.status_code,
+        info: error?.info,
+        stack: error?.stack,
+      });
       return new Response(
         JSON.stringify({
           error: error.message || "Internal Server Error",
