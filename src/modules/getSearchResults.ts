@@ -34,6 +34,8 @@ interface InvidiousVideo {
   title: string;
   author?: string;
   authorId?: string;
+  authorVerified?: boolean;
+  description?: string;
   lengthSeconds?: number;
   viewCountText?: string;
   viewCount?: number;
@@ -273,37 +275,56 @@ async function fetchFromInstance(
     }
 
     const sorted = sortRawResults(data, filter);
-    const items = sorted
-      .map((raw) => {
-        if (filter === "song") {
-          const item = mapInvidiousSearchItem(raw);
-          if (!item || item.type !== "video" || !isTopicAuthor(item.author)) {
-            return null;
+    let items: (YTItem | YTListItem)[];
+
+    if (filter === "song") {
+      const topicSongs: YTItem[] = [];
+      const officialArtTracks: YTItem[] = [];
+
+      for (const raw of sorted) {
+        const item = mapInvidiousSearchItem(raw);
+        if (!item || item.type !== "video") continue;
+        const song: YTItem = { ...item, type: "song", subtext: undefined };
+        if (isTopicAuthor(item.author)) {
+          topicSongs.push(song);
+        } else {
+          // Merged Official Artist Channels (e.g. mogwaiTV) drop the "- Topic"
+          // suffix; their Art Tracks still surface as verified videos with empty
+          // search descriptions.
+          const v = raw as InvidiousVideo;
+          if (v.authorVerified && !v.description) {
+            officialArtTracks.push(song);
           }
-          return { ...item, type: "song", subtext: undefined } as YTItem;
         }
-        if (filter === "artist") {
-          const rawChannel = raw as InvidiousChannel;
-          if (
-            typeof rawChannel?.subCount === "number" &&
-            rawChannel.subCount < 10
-          ) {
-            return null;
+      }
+
+      items = topicSongs.length > 0 ? topicSongs : officialArtTracks;
+    } else {
+      items = sorted
+        .map((raw) => {
+          if (filter === "artist") {
+            const rawChannel = raw as InvidiousChannel;
+            if (
+              typeof rawChannel?.subCount === "number" &&
+              rawChannel.subCount < 10
+            ) {
+              return null;
+            }
+            const item = mapInvidiousSearchItem(raw);
+            if (!item || item.type !== "channel" || !isTopicAuthor(item.name)) {
+              return null;
+            }
+            return {
+              id: item.id,
+              name: stripTopic(item.name),
+              img: item.img,
+              type: "artist",
+            } as YTArtistItem;
           }
-          const item = mapInvidiousSearchItem(raw);
-          if (!item || item.type !== "channel" || !isTopicAuthor(item.name)) {
-            return null;
-          }
-          return {
-            id: item.id,
-            name: stripTopic(item.name),
-            img: item.img,
-            type: "artist",
-          } as YTArtistItem;
-        }
-        return mapInvidiousSearchItem(raw);
-      })
-      .filter((item): item is YTItem | YTListItem => item !== null);
+          return mapInvidiousSearchItem(raw);
+        })
+        .filter((item): item is YTItem | YTListItem => item !== null);
+    }
 
     if (items.length === 0) {
       throw new Error("No valid search results");

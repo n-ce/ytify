@@ -244,6 +244,41 @@ describe("getSearchResults (Invidious)", () => {
     expect((songs[0] as YTItem).subtext).toBeUndefined();
   });
 
+  test("fetchInvidiousSearch falls back to verified OAC Art Tracks when no '- Topic' suffix exists", async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify([
+          {
+            type: "video",
+            videoId: "oacTrack001",
+            title: "Take Me Somewhere Nice",
+            author: "mogwaiTV",
+            authorId: "UCqEG1Kwq26Zv2JfqdAwj9kg",
+            authorVerified: true,
+            description: "",
+            lengthSeconds: 418,
+          },
+          {
+            type: "video",
+            videoId: "regularVid1",
+            title: "Mogwai Live Review",
+            author: "Music Critic",
+            authorId: "UCcritic",
+            authorVerified: true,
+            description: "My thoughts on the new album...",
+            lengthSeconds: 600,
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as unknown as typeof fetch;
+
+    const songs = await fetchInvidiousSearch("mogwai", "song");
+    expect(songs).toHaveLength(1);
+    expect(songs[0].id).toBe("oacTrack001");
+    expect(songs[0].type).toBe("song");
+    expect((songs[0] as YTItem).subtext).toBeUndefined();
+  });
+
   test("fetchInvidiousSearch queries '- Topic' and filters to Topic artists", async () => {
     let requestedUrl = "";
     globalThis.fetch = (async (input: RequestInfo | URL) => {
