@@ -10,6 +10,7 @@ import {
 import { type CachingMode } from "@config";
 import {
   sortCollection,
+  type SortBy,
   lsGetJSON,
   lsSetJSON,
   lsRemove,
@@ -182,13 +183,13 @@ export function getCollectionItems(collectionId: string): YTItem[] {
   }
 
   if (collectionId === DISCOVERY_COLLECTION) {
-    return ((store.drawer.discovery || []) as (YTItem & { frequency: number })[]).map(
-      (item) => ({
-        ...item,
-        type: (item.type || "video") as "video" | "song",
-        context: { src: "collection" as const, id: DISCOVERY_COLLECTION },
-      }),
-    );
+    return (
+      (store.drawer.discovery || []) as (YTItem & { frequency: number })[]
+    ).map((item) => ({
+      ...item,
+      type: (item.type || "video") as "video" | "song",
+      context: { src: "collection" as const, id: DISCOVERY_COLLECTION },
+    }));
   }
 
   return toCollectionItems(
@@ -326,7 +327,6 @@ async function syncAudioCache(ids: string[], music?: boolean) {
 export function setCachingMode(mode: CachingMode) {
   if (mode === store.config.cachingMode) return;
 
-  setConfig("cachingMode", mode);
   setConfig("cachingMode", mode);
 
   if (mode === "off") {
@@ -524,6 +524,7 @@ export function rehydrateStores() {
 export async function fetchCollection(
   id: string | null,
   shared: boolean = false,
+  sortOverride?: { sortBy?: SortBy; sortOrder?: "asc" | "desc" },
 ) {
   if (!id) return;
 
@@ -562,7 +563,7 @@ export async function fetchCollection(
     await getSharedCollection(id);
     updateParam("si", id);
   } else {
-    getLocalCollection(id);
+    getLocalCollection(id, sortOverride);
     updateParam("collection", id);
   }
 
@@ -593,7 +594,10 @@ function setObserver(callback: () => number) {
   });
 }
 
-function getLocalCollection(collection: string) {
+function getLocalCollection(
+  collection: string,
+  sortOverride?: { sortBy?: SortBy; sortOrder?: "asc" | "desc" },
+) {
   const isCached = collection === CACHED_COLLECTION;
   const isDiscovery = collection === DISCOVERY_COLLECTION;
 
@@ -654,12 +658,11 @@ function getLocalCollection(collection: string) {
   const isReserved = store.list.reservedCollections.includes(
     decodeURI(collection),
   );
-  if (
-    !isReserved &&
-    (store.config.sortBy !== "modified" || store.config.sortOrder === "asc")
-  ) {
+  const sortBy = sortOverride?.sortBy ?? store.config.sortBy;
+  const sortOrder = sortOverride?.sortOrder ?? store.config.sortOrder;
+  if (!isReserved && (sortBy !== "modified" || sortOrder === "asc")) {
     const items = ids.map((id) => tracks[id]);
-    const sortedItems = sortCollection(items, store.config.sortBy, store.config.sortOrder);
+    const sortedItems = sortCollection(items, sortBy, sortOrder);
     sortedIds = sortedItems.map((item) => item.id);
   }
 

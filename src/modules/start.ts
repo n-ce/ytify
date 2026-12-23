@@ -1,4 +1,12 @@
-import { store, params, setStore, getList, t, setConfig } from "@stores";
+import {
+  store,
+  params,
+  setStore,
+  getList,
+  getSearchResults,
+  t,
+  setConfig,
+} from "@stores";
 import { idFromURL } from "@utils";
 import {
   fetchCollection,
@@ -63,10 +71,11 @@ export default async function () {
     setConfig("searchFilter", f);
     setStore((s) => {
       s.search.query = q;
-    });
-    setStore((s) => {
       s.nav.active = "search";
     });
+    // Trigger search immediately with explicit params instead of relying on
+    // <Input />'s onSettled reading a deferred Solid 2.0 store write.
+    void getSearchResults(true, q, f);
   }
 
   const isPWA = idFromURL(params.get("url") || params.get("text"));

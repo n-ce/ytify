@@ -593,7 +593,7 @@ createRoot(() => {
     clearTimeout(historyTimeoutId);
   };
   if (typeof audio.addEventListener === "function") {
-    audio.addEventListener("loadeddata", themer);
+    audio.addEventListener("loadeddata", () => themer());
   }
 
   let isPlayable = false;
@@ -882,14 +882,26 @@ export function getSearchSuggestions(text: string) {
   }, DEBOUNCE_TIME);
 }
 
-export async function getSearchResults(force = false) {
-  const { query, results, isLoading } = store.search;
-  const { searchFilter } = store.config;
+let searchAbortController: AbortController | null = null;
 
-  if (!query || (isLoading && !force)) return;
+export async function getSearchResults(
+  force = false,
+  queryOverride?: string,
+  filterOverride?: string,
+) {
+  const { results, isLoading } = store.search;
+  const query = (queryOverride ?? store.search.query).trim();
+  const searchFilter = filterOverride ?? store.config.searchFilter;
+
+  if (!query || ((isLoading || searchAbortController) && !force)) return;
   if (!force && results.length > 0) return;
 
+  searchAbortController?.abort();
+  const controller = new AbortController();
+  searchAbortController = controller;
+
   setStore((s) => {
+    s.search.query = query;
     s.search.isLoading = true;
   });
   clearSuggestions();
@@ -911,29 +923,42 @@ export async function getSearchResults(force = false) {
     });
   }
 
-  const url = `${store.api}/search?q=${encodeURIComponent(query)}&f=${searchFilter}`;
+  updateParam("q", query);
+  updateParam("f", searchFilter === "all" ? "" : searchFilter);
 
-  fetch(url)
-    .then((res) => res.json() as Promise<(YTItem | YTListItem)[]>)
-    .then((data) => {
-      setStore((s) => {
-        s.search.results = data;
-      });
-    })
-    .catch((e) => {
-      setStore((s) => {
-        s.snackbar = e.message;
-        s.search.results = [];
-      });
-    })
-    .finally(() => {
+  try {
+    const isYtmOnly = searchFilter === "album";
+    const data = isYtmOnly
+      ? await fetch(
+          `${store.api}/search?q=${encodeURIComponent(query)}&f=${searchFilter}`,
+          { signal: controller.signal },
+        ).then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json() as Promise<(YTItem | YTListItem)[]>;
+        })
+      : await import("@modules/getSearchResults").then((m) =>
+          m.fetchInvidiousSearch(query, searchFilter, controller.signal),
+        );
+
+    if (controller.signal.aborted) return;
+    setStore((s) => {
+      s.search.results = Array.isArray(data) ? data : [];
+    });
+  } catch (e) {
+    if (controller.signal.aborted) return;
+    const message = e instanceof Error ? e.message : "Search failed";
+    setStore((s) => {
+      s.snackbar = message;
+      s.search.results = [];
+    });
+  } finally {
+    if (!controller.signal.aborted) {
+      searchAbortController = null;
       setStore((s) => {
         s.search.isLoading = false;
       });
-    });
-
-  updateParam("q", query);
-  updateParam("f", searchFilter === "all" ? "" : searchFilter);
+    }
+  }
 }
 
 export async function getList(

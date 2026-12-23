@@ -44,10 +44,13 @@ const palette = {
   },
 };
 
-function colorInjector(colorArray: number[]) {
+function colorInjector(
+  colorArray: number[],
+  themeOverride?: "auto" | "light" | "dark",
+) {
   const autoDark = systemDark.matches;
   Promise.resolve().then(() => {
-    const { theme } = store.config;
+    const theme = themeOverride ?? store.config.theme;
     const scheme = theme === "auto" ? (autoDark ? "dark" : "light") : theme;
 
     const [r, g, b] = colorArray;
@@ -65,7 +68,7 @@ function colorInjector(colorArray: number[]) {
   });
 }
 
-export function themer() {
+export function themer(themeOverride?: "auto" | "light" | "dark") {
   const initColor = "220, 220, 220";
   const { stream } = store.player;
   const { loadImage } = store.config;
@@ -73,8 +76,12 @@ export function themer() {
     import("./extractColorFromImage")
       .then((mod) => mod.default)
       .then((e) => e(generateImageUrl(stream.id, "mq"), true))
-      .then(colorInjector);
-  else colorInjector(initColor.split(",").map((s) => parseInt(s)));
+      .then((colors) => colorInjector(colors, themeOverride));
+  else
+    colorInjector(
+      initColor.split(",").map((s) => parseInt(s)),
+      themeOverride,
+    );
 }
 
 export function applyPanelRatio(ratio: PanelRatio | string) {
@@ -88,6 +95,6 @@ export function applyPanelRatio(ratio: PanelRatio | string) {
   }
 }
 
-systemDark.addEventListener("change", themer);
+systemDark.addEventListener("change", () => themer());
 
 export { cssVar };

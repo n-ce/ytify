@@ -39,7 +39,9 @@ export default function () {
   const [markMode, setMarkMode] = createSignal(false);
   const [isSearching, setIsSearching] = createSignal(false);
   const [markList, setMarkList] = createSignal<string[]>([]);
-  const [localSortBy, setLocalSortBy] = createSignal<SortBy>(store.config.sortBy);
+  const [localSortBy, setLocalSortBy] = createSignal<SortBy>(
+    store.config.sortBy,
+  );
   const [localSortOrder, setLocalSortOrder] = createSignal<"asc" | "desc">(
     store.config.sortOrder,
   );
@@ -62,7 +64,11 @@ export default function () {
       !store.list.reservedCollections.includes(store.list.id) &&
       (store.config.sortBy !== "modified" || store.config.sortOrder === "asc")
     ) {
-      source = sortCollection(source, store.config.sortBy, store.config.sortOrder);
+      source = sortCollection(
+        source,
+        store.config.sortBy,
+        store.config.sortOrder,
+      );
     }
 
     return source || [];
@@ -304,14 +310,24 @@ export default function () {
               const newSortBy = e.target.value as SortBy;
               setLocalSortBy(newSortBy);
               setConfig("sortBy", newSortBy);
-              fetchCollection(store.list.id);
+              void fetchCollection(store.list.id, false, {
+                sortBy: newSortBy,
+                sortOrder: localSortOrder(),
+              });
             }}
-            value={localSortBy()}
           >
-            <option value="modified">{t("list_sort_modified")}</option>
-            <option value="name">{t("list_sort_name")}</option>
-            <option value="artist">{t("list_sort_artist")}</option>
-            <option value="duration">{t("list_sort_duration")}</option>
+            <option value="modified" selected={localSortBy() === "modified"}>
+              {t("list_sort_modified")}
+            </option>
+            <option value="name" selected={localSortBy() === "name"}>
+              {t("list_sort_name")}
+            </option>
+            <option value="artist" selected={localSortBy() === "artist"}>
+              {t("list_sort_artist")}
+            </option>
+            <option value="duration" selected={localSortBy() === "duration"}>
+              {t("list_sort_duration")}
+            </option>
           </select>
           <Show
             when={
@@ -327,10 +343,13 @@ export default function () {
           <i
             class={localSortOrder() === "asc" ? "ri-sort-asc" : "ri-sort-desc"}
             onClick={() => {
-              const newOrder = store.config.sortOrder === "asc" ? "desc" : "asc";
+              const newOrder = localSortOrder() === "asc" ? "desc" : "asc";
               setConfig("sortOrder", newOrder);
               setLocalSortOrder(newOrder);
-              fetchCollection(store.list.id);
+              void fetchCollection(store.list.id, false, {
+                sortBy: localSortBy(),
+                sortOrder: newOrder,
+              });
             }}
           ></i>
         </span>

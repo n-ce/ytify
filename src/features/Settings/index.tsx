@@ -199,7 +199,10 @@ export default function () {
           name="settings_link_capturing"
           checked={store.config.searchBarLinkCapture}
           onClick={() => {
-            setConfig("searchBarLinkCapture", !store.config.searchBarLinkCapture);
+            setConfig(
+              "searchBarLinkCapture",
+              !store.config.searchBarLinkCapture,
+            );
           }}
         />
 
@@ -270,14 +273,13 @@ export default function () {
           label="settings_theming_scheme"
           id="themeSelector"
           onChange={(e) => {
-            themer();
-            setConfig("theme", e.target.value as "auto" | "light" | "dark");
+            const nextTheme = e.target.value as "auto" | "light" | "dark";
+            setConfig("theme", nextTheme);
+            themer(nextTheme);
           }}
           value={store.config.theme}
         >
-          <option value="auto" selected>
-            {t("settings_theming_scheme_system")}
-          </option>
+          <option value="auto">{t("settings_theming_scheme_system")}</option>
           <option value="light">{t("settings_theming_scheme_light")}</option>
           <option value="dark">{t("settings_theming_scheme_dark")}</option>
         </Selector>

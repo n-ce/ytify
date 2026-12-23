@@ -8,11 +8,11 @@
 
     height: auto;
     margin: 0;
-    margin-bottom: var(--size-4);
+    margin-bottom: var(--size-2);
     position: sticky;
     top: calc(var(--size-9) - var(--border-size-2));
     z-index: 5;
-    padding: calc(var(--gap) / 2) var(--gap);
+    padding: var(--size-2) var(--size-3);
     border: var(--border);
     border-radius: var(--inputround);
     display: flex;
@@ -27,12 +27,14 @@
     .superInput {
       border: none;
       padding: 0;
-      height: 100%;
+      margin: 0;
+      height: auto;
       width: 100%;
       outline: none;
       background: none;
-      color: none;
+      color: inherit;
       font-size: var(--font-size-1);
+      line-height: 1.4;
 
       &::-webkit-search-cancel-button {
         appearance: none;
@@ -45,16 +47,17 @@
     }
 
     .suggestions {
-      width: calc(100% + var(--border-size-1));
+      width: calc(100% + var(--border-size-1) * 2);
       max-height: var(--size-fluid-9);
       position: absolute;
       z-index: 5;
       list-style-type: none;
       padding: 0;
-      top: calc(var(--size-7) + var(--size-1));
+      top: 100%;
+      left: calc(0px - var(--border-size-1));
       border: var(--border);
       border-top: 0;
-      margin-left: calc(0rem - var(--gap) - calc(var(--border-size-1) / 2));
+      margin: 0;
       background-image:
         linear-gradient(var(--scheme), transparent),
         linear-gradient(to right, var(--onBg), transparent);
@@ -83,21 +86,49 @@
         }
       }
     }
+  }
 
-    .searchFilters {
-      font-size: var(--font-size-0);
-      font-weight: var(--font-weight-7);
-      letter-spacing: var(--font-letterspacing-1);
-      background: none;
-      max-width: var(--size-10);
-      margin-left: var(--gap);
-      padding: 0;
-      border: none;
+  .searchFilters {
+    display: flex;
+    align-items: center;
+    gap: var(--size-2);
+    margin-bottom: var(--size-4);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filterChip {
+      flex: 0 0 auto;
+      padding: var(--size-1) var(--size-3);
+      border: var(--border);
+      border-radius: var(--roundness);
+      background-color: var(--onBg);
       color: inherit;
-      text-align: right;
-      outline: none;
-      appearance: none;
-      opacity: 0.5;
+      font-size: var(--font-size-0);
+      font-weight: var(--font-weight-6);
+      letter-spacing: var(--font-letterspacing-1);
+      white-space: nowrap;
+      cursor: pointer;
+      opacity: 0.78;
+      transition:
+        background-color 120ms ease,
+        color 120ms ease,
+        opacity 120ms ease;
+
+      &:hover {
+        opacity: 1;
+      }
+
+      &.active {
+        background-color: var(--text);
+        color: var(--bg);
+        border-color: var(--text);
+        opacity: 1;
+      }
     }
   }
 

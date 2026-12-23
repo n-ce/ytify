@@ -28,11 +28,15 @@ export default function () {
 
       <form class="superInputContainer">
         <Input />
-        <Filters />
       </form>
+      <Filters />
 
       <Show
-        when={store.search.query || store.search.results.length > 0}
+        when={
+          store.search.isLoading ||
+          store.search.query ||
+          store.search.results.length > 0
+        }
         fallback={<About />}
       >
         <Results />

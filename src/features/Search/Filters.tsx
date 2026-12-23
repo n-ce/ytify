@@ -1,3 +1,4 @@
+import { For } from "solid-js";
 import {
   store,
   setStore,
@@ -7,33 +8,53 @@ import {
   setConfig,
 } from "@stores";
 
-export default function () {
-  return (
-    <select
-      class="searchFilters"
-      onChange={(e) => {
-        const { value } = e.target;
-        store.search.observer.disconnect();
-        setStore((s) => {
-          s.search.page = 1;
-          s.search.results = [];
-        });
-        setConfig("searchFilter", value);
-        updateParam("f", value);
+const FILTER_OPTIONS: ReadonlyArray<{ value: string; label: TranslationKeys }> =
+  [
+    { value: "all", label: "search_filter_all" },
+    { value: "song", label: "search_filter_music_songs" },
+    { value: "album", label: "search_filter_music_albums" },
+    { value: "relevance", label: "search_filter_videos" },
+    { value: "upload_date", label: "search_filter_date" },
+    { value: "view_count", label: "search_filter_views" },
+    { value: "playlist", label: "search_filter_playlists" },
+    { value: "channel", label: "search_filter_channels" },
+    { value: "artist", label: "search_filter_music_artists" },
+  ];
 
-        getSearchResults();
-      }}
-      value={store.config.searchFilter}
-    >
-      <option value="all">{t("search_filter_all")}</option>
-      <option value="song">{t("search_filter_music_songs")}</option>
-      <option value="album">{t("search_filter_music_albums")}</option>
-      <option value="relevance">{t("search_filter_videos")}</option>
-      <option value="upload_date">{t("search_filter_date")}</option>
-      <option value="view_count">{t("search_filter_views")}</option>
-      <option value="playlist">{t("search_filter_playlists")}</option>
-      <option value="channel">{t("search_filter_channels")}</option>
-      <option value="artist">{t("search_filter_music_artists")}</option>
-    </select>
+export default function () {
+  function selectFilter(value: string) {
+    if (store.config.searchFilter === value) return;
+    store.search.observer.disconnect();
+    setStore((s) => {
+      s.search.page = 1;
+      s.search.results = [];
+    });
+    setConfig("searchFilter", value);
+    updateParam("f", value === "all" ? "" : value);
+
+    // Pass the new filter explicitly: Solid 2.0 batches setStore writes,
+    // so reading store.config.searchFilter right after setConfig can be stale.
+    void getSearchResults(true, undefined, value);
+  }
+
+  return (
+    <div class="searchFilters" role="radiogroup" aria-label={t("nav_search")}>
+      <For each={FILTER_OPTIONS}>
+        {(opt) => {
+          const isActive = () => store.config.searchFilter === opt.value;
+          return (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isActive() ? "true" : "false"}
+              class={["filterChip", { active: isActive() }]}
+              onClick={() => selectFilter(opt.value)}
+            >
+              {t(opt.label)}
+            </button>
+          );
+        }}
+      </For>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { For, onSettled, Show } from "solid-js";
+import { createEffect, For, onSettled, Show } from "solid-js";
 import {
   store,
   setStore,
@@ -14,25 +14,43 @@ export default function () {
   let superInput!: HTMLInputElement;
   let blurTimeout: ReturnType<typeof setTimeout> | undefined;
 
+  // Keep the DOM input synced only when the submitted query changes externally
+  // (e.g., URL navigation or clicking a suggestion), avoiding controlled-input
+  // cursor jumps and per-keystroke store churn under Solid 2.0 batching.
+  createEffect(
+    () => store.search.query,
+    (q) => {
+      if (superInput && superInput.value !== q) {
+        superInput.value = q;
+      }
+    },
+  );
+
   onSettled(() => {
+    if (superInput && store.search.query) {
+      superInput.value = store.search.query;
+    }
     void getSearchResults();
   });
 
   function textToSearch(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    superInput.value = trimmed;
     superInput.blur();
     clearSuggestions();
     setStore((s) => {
       s.search.page = 1;
       s.search.results = [];
-      s.search.query = text;
+      s.search.query = trimmed;
     });
-    getSearchResults(true);
+    // Pass trimmed explicitly so Solid 2.0's deferred store flush never reads a stale query.
+    void getSearchResults(true, trimmed);
   }
 
   return (
     <>
       <input
-        value={store.search.query}
         placeholder={t("search_placeholder")}
         type="search"
         ref={superInput}
@@ -74,21 +92,20 @@ export default function () {
         }}
         onFocus={() => {
           clearTimeout(blurTimeout);
-          if (store.search.query) return;
+          if (superInput.value.trim()) return;
           setStore((s) => {
             s.search.suggestions.data = [...s.drawer.recentSearches].reverse();
           });
         }}
-        onInput={async (e) => {
+        onInput={(e) => {
           const { value } = e.target;
-          setStore((s) => {
-            s.search.query = value;
-          });
 
           if (!value) {
             clearSuggestions();
             setStore((s) => {
-              s.search.suggestions.data = [...s.drawer.recentSearches].reverse();
+              s.search.suggestions.data = [
+                ...s.drawer.recentSearches,
+              ].reverse();
             });
             return;
           }
@@ -104,26 +121,38 @@ export default function () {
             return;
           }
 
-          if (e.key === "ArrowUp") {
+          if (e.key === "ArrowUp" && data.length > 0) {
+            e.preventDefault();
+            const next = index <= -1 ? data.length - 1 : index - 1;
             setStore((s) => {
-              s.search.suggestions.index = index === -1 ? data.length - 1 : index - 1;
+              s.search.suggestions.index = next;
             });
+            queueMicrotask(() => {
+              document
+                .querySelector("ul.suggestions li.hover")
+                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            });
+            return;
           }
 
-          if (e.key === "ArrowDown") {
+          if (e.key === "ArrowDown" && data.length > 0) {
+            e.preventDefault();
+            const next = index >= data.length - 1 ? -1 : index + 1;
             setStore((s) => {
-              s.search.suggestions.index = index === data.length ? -1 : index + 1;
+              s.search.suggestions.index = next;
+            });
+            queueMicrotask(() => {
+              document
+                .querySelector("ul.suggestions li.hover")
+                ?.scrollIntoView({ behavior: "smooth", block: "center" });
             });
           }
-
-          document
-            .querySelectorAll("li.hover")[0]
-            ?.scrollIntoView({ behavior: "smooth", block: "center" });
         }}
       />
       <Show
         when={
-          store.config.searchSuggestions && store.search.suggestions.data.length > 0
+          store.config.searchSuggestions &&
+          store.search.suggestions.data.length > 0
         }
       >
         <ul class="suggestions">
@@ -135,9 +164,6 @@ export default function () {
                 }}
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  textToSearch(item);
-                }}
-                onClick={() => {
                   textToSearch(item);
                 }}
               >

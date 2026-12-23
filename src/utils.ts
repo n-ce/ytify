@@ -102,16 +102,17 @@ export function generateImageUrl(id: string, res: string, music?: boolean) {
   const cleanId =
     id.startsWith("/") && /^\/[a-zA-Z0-9_-]{11}$/.test(id) ? id.slice(1) : id;
   if (cleanId.startsWith("/")) {
+    const s = res === "mq" ? "180" : /^\d+$/.test(res) ? res : "360";
     if (music) {
       prefix = `yt3.googleusercontent.com${cleanId}=s720`;
-      const s = res === "mq" ? "180" : res || "360";
       suffix = `&output=webp&w=${s}&h=${s}&fit=cover`;
     } else {
       prefix = `yt3.googleusercontent.com${cleanId}=s720-c-k-c0x00ffffff-no-rj`;
-      suffix = `&output=webp&w=${res === "mq" ? "180" : res || "360"}`;
+      suffix = `&output=webp&w=${s}`;
     }
   } else {
-    prefix = `i.ytimg.com/vi_webp/${cleanId}/${res}default.webp`;
+    const quality = res || "hq";
+    prefix = `i.ytimg.com/vi_webp/${cleanId}/${quality}default.webp`;
     if (music) {
       const s = res === "mq" ? "180" : "720";
       suffix = `&w=${s}&h=${s}&fit=cover`;

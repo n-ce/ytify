@@ -154,6 +154,12 @@ describe("image helpers", () => {
     expect(generateImageUrl("/ytc/avatar", "mq")).toBe(
       "https://wsrv.nl?url=https://yt3.googleusercontent.com/ytc/avatar=s720-c-k-c0x00ffffff-no-rj&output=webp&w=180",
     );
+    expect(generateImageUrl("F836tdz1Meo", "")).toBe(
+      "https://wsrv.nl?url=https://i.ytimg.com/vi_webp/F836tdz1Meo/hqdefault.webp",
+    );
+    expect(generateImageUrl("/ytc/avatar", "hq")).toBe(
+      "https://wsrv.nl?url=https://yt3.googleusercontent.com/ytc/avatar=s720-c-k-c0x00ffffff-no-rj&output=webp&w=360",
+    );
   });
 });
 

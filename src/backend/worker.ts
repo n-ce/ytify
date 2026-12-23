@@ -75,6 +75,11 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
     const isAllowedOrigin = Boolean(origin && ALLOWED_ORIGINS.includes(origin));
+    const referer = request.headers.get("Referer");
+    const isAllowedReferer = Boolean(
+      referer && ALLOWED_ORIGINS.some((o) => referer.startsWith(o)),
+    );
+    const isSameOriginAllowed = !origin && ALLOWED_ORIGINS.includes(url.origin);
     const allowedOrigin = isAllowedOrigin ? origin! : "https://ytify.pp.ua";
 
     const corsHeaders: Record<string, string> = {
@@ -90,10 +95,12 @@ export default {
     const path = url.pathname.replace(/^\/api\//, "").replace(/^\/+/, "");
     const searchParams = url.searchParams;
 
-    // Require an allowed Origin for search and search-suggestions (checked before cache)
+    // Require an allowed Origin/Referer (or same-origin allowed host) for search routes
     if (
       (path === "search" || path === "search-suggestions") &&
-      !isAllowedOrigin
+      !isAllowedOrigin &&
+      !isAllowedReferer &&
+      !isSameOriginAllowed
     ) {
       return new Response(JSON.stringify({ error: "Forbidden" }), {
         status: 403,
