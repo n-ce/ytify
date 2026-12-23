@@ -510,7 +510,11 @@ export function renameCollection(oldName: string, newName: string) {
 }
 
 export function rehydrateStores() {
-  if (store.list.type === "collection" && store.list.id) {
+  if (
+    store.nav.active === "list" &&
+    store.list.type === "collection" &&
+    store.list.id
+  ) {
     fetchCollection(store.list.id);
   }
 

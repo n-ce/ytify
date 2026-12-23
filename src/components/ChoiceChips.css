@@ -2,6 +2,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--size-2);
   min-width: 0;
 }
 
@@ -10,7 +11,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--size-1);
-  margin-left: var(--size-2);
   padding: var(--size-1) var(--size-2);
   border: var(--border);
   border-radius: var(--radius-round);

@@ -16,7 +16,13 @@ export async function registerSW(
     });
 
     let refreshing = false;
+    let hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener("controllerchange", () => {
+      // Ignore the initial claim on a fresh/incognito load (no prior controller).
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
       if (refreshing) return;
       refreshing = true;
       location.reload();

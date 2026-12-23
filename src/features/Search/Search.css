@@ -10,8 +10,17 @@
     margin: 0;
     margin-bottom: var(--size-2);
     position: sticky;
-    top: calc(var(--size-9) - var(--border-size-2));
+    top: calc(
+      var(--size-fluid-1) * 2 + var(--font-size-3) * 1.5 - var(--border-size-2)
+    );
     z-index: 5;
+
+    @media (orientation: landscape) {
+      top: calc(
+        var(--size-fluid-1) * 2 + var(--font-size-2) * 1.5 + var(--size-1) * 2 -
+          var(--border-size-2)
+      );
+    }
     padding: var(--size-2) var(--size-3);
     border: var(--border);
     border-radius: var(--inputround);
