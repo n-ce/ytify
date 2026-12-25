@@ -18,8 +18,31 @@ import { getCachedTrackIds } from "@modules/audioCache";
 import { initTrackStore } from "@modules/trackStore";
 
 export default async function () {
+  // Restore path and query string from 404.html redirect (/?e=...) on first load before SW takes over
+  let pathname = location.pathname;
+  const redirectTarget = params.get("e");
+  if (redirectTarget) {
+    params.delete("e");
+    try {
+      const redirectedUrl = new URL(redirectTarget, location.origin);
+      if (redirectedUrl.origin === location.origin) {
+        pathname = redirectedUrl.pathname;
+        redirectedUrl.searchParams.forEach((value, key) => {
+          params.set(key, value);
+        });
+        history.replaceState(
+          {},
+          "",
+          redirectedUrl.pathname + redirectedUrl.search,
+        );
+      }
+    } catch {
+      // Ignore malformed redirect target
+    }
+  }
+
   // Handle /s/:id, /:prefix/:slug, /album/:id, /artist/:id, /channel/:id, /playlist/:id URLs by transforming them internally
-  const pathParts = location.pathname.split("/");
+  const pathParts = pathname.split("/");
   if (pathParts.length === 3) {
     const [, type, id] = pathParts;
     if (id) {

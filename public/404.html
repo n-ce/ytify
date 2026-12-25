@@ -1,3 +1,5 @@
 <script>
-  location.replace("/?e=" + encodeURI(location.pathname + location.search));
+  location.replace(
+    "/?e=" + encodeURIComponent(location.pathname + location.search),
+  );
 </script>
