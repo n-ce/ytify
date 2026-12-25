@@ -4,7 +4,7 @@ import getCatalog from "./getCatalog.js";
 import getChannel from "./getChannel.js";
 import getFeatured from "./getFeatured.js";
 import getPlaylist from "./getPlaylist.js";
-// import getSearch from "./getSearch.js";
+import getSearch from "./getSearch.js";
 import getSearchSuggestions from "./getSearchSuggestions.js";
 import getSimilar from "./getSimilar.js";
 import getSubFeed from "./getSubFeed.js";
@@ -456,14 +456,23 @@ export default {
           break;
         }
         case "search": {
-          return new Response(JSON.stringify([]), {
-            status: 200,
-            headers: {
-              ...corsHeaders,
-              "Content-Type": "application/json",
-              "Cache-Control": "no-store",
-            },
-          });
+          const q = searchParams.get("q");
+          const f = searchParams.get("f");
+
+          if (f !== "album") {
+            return new Response(JSON.stringify([]), {
+              status: 200,
+              headers: {
+                ...corsHeaders,
+                "Content-Type": "application/json",
+                "Cache-Control": "no-store",
+              },
+            });
+          }
+
+          if (!q) throw new Error("Missing q parameter");
+          data = await getSearch({ q, f: "album" });
+          break;
         }
         case "search-suggestions": {
           const q = searchParams.get("q");
@@ -504,7 +513,7 @@ export default {
       return jsonCachedResponse(
         data,
         corsHeaders,
-        path === "search-suggestions"
+        path === "search" || path === "search-suggestions"
           ? "public, max-age=3600, s-maxage=3600, stale-while-revalidate=1800"
           : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400",
         request,
