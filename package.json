@@ -39,7 +39,7 @@
     "subset-font": "^2.10.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "youtubei.js": "18.3.0"
+    "youtubei.js": "github:LuanRT/YouTube.js"
   },
   "browserslist": [
     "defaults"
