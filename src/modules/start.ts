@@ -18,41 +18,20 @@ import { getCachedTrackIds } from "@modules/audioCache";
 import { initTrackStore } from "@modules/trackStore";
 
 export default async function () {
-  // Restore path and query string from 404.html redirect (/?e=...) on first load before SW takes over
-  let pathname = location.pathname;
-  const redirectTarget = params.get("e");
-  if (redirectTarget) {
-    params.delete("e");
-    try {
-      const redirectedUrl = new URL(redirectTarget, location.origin);
-      if (redirectedUrl.origin === location.origin) {
-        pathname = redirectedUrl.pathname;
-        const clearedKeys = new Set<string>();
-        redirectedUrl.searchParams.forEach((value, key) => {
-          if (!clearedKeys.has(key)) {
-            params.delete(key);
-            clearedKeys.add(key);
-          }
-          params.append(key, value);
-        });
-        // store.ts computes saveProgress before start() runs, so re-sync it
-        // against the restored query (matching Boolean(params.get("t"))).
-        setStore((s) => {
-          s.player.saveProgress = Boolean(params.get("t"));
-        });
-        history.replaceState(
-          {},
-          "",
-          redirectedUrl.pathname + redirectedUrl.search,
-        );
-      }
-    } catch {
-      // Ignore malformed redirect target
-    }
+  const redirect = params.get("e");
+  params.delete("e");
+  const url = redirect ? URL.parse(redirect, location.origin) : null;
+  if (url?.origin === location.origin) {
+    for (const k of url.searchParams.keys()) params.delete(k);
+    url.searchParams.forEach((v, k) => params.append(k, v));
+    setStore((s) => {
+      s.player.saveProgress = Boolean(params.get("t"));
+    });
+    history.replaceState({}, "", url.pathname + url.search);
   }
 
   // Handle /s/:id, /:prefix/:slug, /album/:id, /artist/:id, /channel/:id, /playlist/:id URLs by transforming them internally
-  const pathParts = pathname.split("/");
+  const pathParts = location.pathname.split("/");
   if (pathParts.length === 3) {
     const [, type, id] = pathParts;
     if (id) {
