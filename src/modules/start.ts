@@ -27,8 +27,18 @@ export default async function () {
       const redirectedUrl = new URL(redirectTarget, location.origin);
       if (redirectedUrl.origin === location.origin) {
         pathname = redirectedUrl.pathname;
+        const clearedKeys = new Set<string>();
         redirectedUrl.searchParams.forEach((value, key) => {
-          params.set(key, value);
+          if (!clearedKeys.has(key)) {
+            params.delete(key);
+            clearedKeys.add(key);
+          }
+          params.append(key, value);
+        });
+        // store.ts computes saveProgress before start() runs, so re-sync it
+        // against the restored query (matching Boolean(params.get("t"))).
+        setStore((s) => {
+          s.player.saveProgress = Boolean(params.get("t"));
         });
         history.replaceState(
           {},
