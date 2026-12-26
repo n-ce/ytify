@@ -18,6 +18,18 @@ import { getCachedTrackIds } from "@modules/audioCache";
 import { initTrackStore } from "@modules/trackStore";
 
 export default async function () {
+  const redirect = params.get("e");
+  params.delete("e");
+  const url = redirect ? URL.parse(redirect, location.origin) : null;
+  if (url?.origin === location.origin) {
+    for (const k of url.searchParams.keys()) params.delete(k);
+    url.searchParams.forEach((v, k) => params.append(k, v));
+    setStore((s) => {
+      s.player.saveProgress = Boolean(params.get("t"));
+    });
+    history.replaceState({}, "", url.pathname + url.search);
+  }
+
   // Handle /s/:id, /:prefix/:slug, /album/:id, /artist/:id, /channel/:id, /playlist/:id URLs by transforming them internally
   const pathParts = location.pathname.split("/");
   if (pathParts.length === 3) {
