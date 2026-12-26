@@ -1,4 +1,10 @@
-import { convertSStoHHMMSS, isTopicAuthor, shuffle, stripTopic } from "@utils";
+import {
+  convertSStoHHMMSS,
+  isTopicAuthor,
+  shuffle,
+  stripTopic,
+  withTopicSuffix,
+} from "@utils";
 
 const INVIDIOUS_SEARCH_INSTANCES = [
   "https://y.com.sb",
@@ -293,7 +299,10 @@ async function fetchFromInstance(
           // search descriptions.
           const v = raw as InvidiousVideo;
           if (v.authorVerified && !v.description) {
-            officialArtTracks.push(song);
+            officialArtTracks.push({
+              ...song,
+              author: withTopicSuffix(item.author),
+            });
           }
         }
       }

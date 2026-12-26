@@ -6,7 +6,7 @@ import {
   isTopicAuthor,
   stripTopic,
 } from "@utils";
-import { store, setStore } from "@stores";
+import { store, setStore, getList } from "@stores";
 import { removeFromCollection, getCollectionItems } from "@modules/library";
 import { player } from "@modules/playback";
 import { getCachedThumbnailUrl } from "@modules/audioCache";
@@ -240,7 +240,10 @@ export default function (
       }}
     >
       <span>
-        <Show when={!isAlbum && store.config.loadImage} fallback={data.duration}>
+        <Show
+          when={!isAlbum && store.config.loadImage}
+          fallback={data.duration}
+        >
           <img
             crossorigin="anonymous"
             onError={handleThumbnailError}
@@ -255,7 +258,33 @@ export default function (
           {data.title}
         </p>
         <div class="avu">
-          <p class="author truncate">{stripTopic(data.author)}</p>
+          <p
+            class={[
+              "author truncate",
+              {
+                clickable:
+                  Boolean(data.authorId) &&
+                  !data.removeMode &&
+                  !data.mark?.mode(),
+              },
+            ]}
+            onClick={(e) => {
+              if (!data.authorId || data.removeMode || data.mark?.mode())
+                return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (data.author) {
+                setStore((s) => {
+                  s.list.name = isTopicAuthor(data.author)
+                    ? "Artist - " + stripTopic(data.author)
+                    : "";
+                });
+              }
+              void getList(data.authorId, isMusic ? "artist" : "channel");
+            }}
+          >
+            {stripTopic(data.author)}
+          </p>
           <Show when={!isAlbum}>
             <p class="viewsXuploaded truncate">{data.subtext}</p>
           </Show>

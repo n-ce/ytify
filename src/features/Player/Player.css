@@ -126,6 +126,14 @@
   p {
     display: inline;
     font-size: var(--size-3);
+
+    &.clickable {
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
   }
 
   @media (orientation: landscape) {
