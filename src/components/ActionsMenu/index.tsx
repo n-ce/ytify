@@ -262,7 +262,7 @@ export default function () {
           onClick={() => {
             const id = store.actionsMenu?.id;
             if (id) {
-              const shareUrl = `${location.origin}/${id[0]}/${id.slice(1)}`;
+              const shareUrl = `${location.origin}/?s=${id}`;
               if (navigator.share) {
                 navigator
                   .share({

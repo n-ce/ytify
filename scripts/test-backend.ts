@@ -14,7 +14,7 @@ import getFeatured from "../src/backend/getFeatured.js";
 import getPlaylist from "../src/backend/getPlaylist.js";
 import getSearch from "../src/backend/getSearch.js";
 import getSearchSuggestions from "../src/backend/getSearchSuggestions.js";
-import getSimilar from "../src/backend/getSimilar.js";
+import getSimilarSuggestions from "../src/backend/getSimilarSuggestions.js";
 import getSubFeed from "../src/backend/getSubFeed.js";
 
 interface TestResult {
@@ -419,22 +419,24 @@ async function main() {
     }),
   );
 
-  // --- getSimilar ---
+  // --- getSimilarSuggestions ---
   results.push(
-    await runTest("getSimilar", async () => {
-      const data = await getSimilar({
+    await runTest("getSimilarSuggestions", async () => {
+      const data = await getSimilarSuggestions({
         title: "Never Gonna Give You Up",
         artist: "Rick Astley",
         limit: "5",
       });
       assert(Array.isArray(data), "should return array");
       data.slice(0, 3).forEach((item: unknown, idx: number) => {
-        validateYTItem(item, `getSimilar[${idx}]`);
-        const ytItem = item as { type: string };
-        // getSimilar uses music search (type="song") but strips albumId/img
+        const s = item as { title?: string; artist?: string };
         assert(
-          ytItem.type === "song" || ytItem.type === "video",
-          `should be song or video`,
+          typeof s?.title === "string" && s.title.length > 0,
+          `getSimilarSuggestions[${idx}].title should be a non-empty string`,
+        );
+        assert(
+          typeof s?.artist === "string" && s.artist.length > 0,
+          `getSimilarSuggestions[${idx}].artist should be a non-empty string`,
         );
       });
       return data.slice(0, 3);

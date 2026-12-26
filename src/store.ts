@@ -9,6 +9,9 @@ import {
   pickImage,
   withTopicSuffix,
   lsSet,
+  getSavedProgress,
+  setSavedProgress,
+  removeSavedProgress,
 } from "@utils";
 import {
   loadConfig,
@@ -533,6 +536,7 @@ createRoot(() => {
   audio.volume = store.player.volume;
 
   audio.onended = () => {
+    if (store.player.stream.id) removeSavedProgress(store.player.stream.id);
     cacheTrackOnFinished(store.player.stream);
     if (store.queue.list.length) playNext();
     else {
@@ -663,7 +667,7 @@ createRoot(() => {
 
     const t = params.get("t");
 
-    if (t) {
+    if (t || store.player.saveProgress) {
       if (isMusic) {
         updateParam("t");
         if (store.player.saveProgress) {
@@ -672,18 +676,37 @@ createRoot(() => {
           });
           updateParam("s");
         }
-      } else {
-        if (seconds % 5 === 0) {
-          const str = seconds.toString();
-          if (t !== str) updateParam("t", str);
+      } else if (seconds > 0 && seconds % 5 === 0) {
+        const str = seconds.toString();
+        if (t !== str) updateParam("t", str);
+        if (store.player.stream.id) {
+          setSavedProgress(store.player.stream.id, seconds);
         }
       }
     }
   };
 
   audio.onloadedmetadata = () => {
+    const id = store.player.stream.id;
+    let restored = Math.floor(audio.currentTime || 0);
+    if (id && !store.player.isMusic && !params.get("t")) {
+      const saved = getSavedProgress(id);
+      if (
+        saved &&
+        saved > 0 &&
+        (!audio.duration || saved < audio.duration - 2)
+      ) {
+        audio.currentTime = saved;
+        restored = saved;
+        updateParam("s", id);
+        updateParam("t", String(saved));
+        setStore((s) => {
+          s.player.saveProgress = true;
+        });
+      }
+    }
     setStore((s) => {
-      s.player.currentTime = 0;
+      s.player.currentTime = restored;
       s.player.fullDuration = Math.floor(audio.duration || 0);
     });
 
@@ -703,21 +726,26 @@ async function getRecommendations() {
   const artist = encodeURIComponent(
     store.player.stream.author?.slice(0, -8) ?? "",
   );
-  fetch(`${store.api}/similar?title=${title}&artist=${artist}&limit=10`)
-    .then((res) => res.json())
-    .then((data) =>
-      addToQueue(
-        data.map((item: TrackItem) => ({
-          ...item,
-          context: { src: "queue", id: `Similar to ${currentTitle}` },
-        })),
-      ),
-    )
-    .catch((e) =>
-      setStore((s) => {
-        s.snackbar = `Could not get recommendations for the track: ${e.message}`;
-      }),
+  try {
+    const res = await fetch(
+      `${store.api}/similar?title=${title}&artist=${artist}&limit=10`,
     );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const suggestions = await res.json();
+    const { default: resolveSimilarStreams } =
+      await import("@modules/resolveSimilarStreams");
+    const items = await resolveSimilarStreams(suggestions);
+    addToQueue(
+      items.map((item) => ({
+        ...item,
+        context: { src: "queue", id: `Similar to ${currentTitle}` },
+      })),
+    );
+  } catch (e) {
+    setStore((s) => {
+      s.snackbar = `Could not get recommendations for the track: ${(e as Error).message}`;
+    });
+  }
 }
 
 /**

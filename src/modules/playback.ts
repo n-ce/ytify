@@ -13,17 +13,28 @@ import {
 } from "@modules/audioCache";
 import { fetchSponsorSegments } from "@modules/sponsorBlock";
 
-export function proxyHandler(url: string, prefetch?: boolean) {
+export function proxyHandler(
+  url: string,
+  prefetch?: boolean,
+  forceProxy?: boolean,
+) {
+  if (!url) return "";
+
   const isVideo = Boolean(document.querySelector("video"));
-  const useProxy = isTopicAuthor(store.player.stream.author) && !isVideo;
+  const useProxy =
+    forceProxy || (isTopicAuthor(store.player.stream.author) && !isVideo);
 
   if (!prefetch)
     setStore((s) => {
       s.player.status = t("player_audiostreams_insert");
     });
 
-  const link = new URL(url);
-  const origin = link.origin;
+  let origin: string;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return url;
+  }
   const proxy = store.player.proxy;
 
   return useProxy && proxy && !url.includes("&fallback")
@@ -44,7 +55,9 @@ export async function quickSwitch() {
 }
 
 async function preferredStream(audioStreams: AudioStream[]) {
+  if (!audioStreams.length) return undefined;
   const preferedCodec = (await store.player.supportsOpus) ? "opus" : "aac";
+  const quality = store.config.quality || "medium";
 
   const itags = {
     worst: {
@@ -63,21 +76,24 @@ async function preferredStream(audioStreams: AudioStream[]) {
       opus: [251],
       aac: [140],
     },
-  }[store.config.quality || "medium"][preferedCodec];
-  let stream!: AudioStream;
+  }[quality][preferedCodec];
+
   for (const itag of itags) {
-    if (stream?.url) continue;
     const v = audioStreams.find((v) => v.url.includes(`itag=${itag}`));
-    if (v) stream = v;
+    if (v) return v;
   }
 
-  return stream;
+  // Fallback when preferred itags are absent: pick by sorted bitrate tier.
+  if (quality === "worst" || quality === "low") return audioStreams[0];
+  if (quality === "high") return audioStreams[audioStreams.length - 1];
+  return audioStreams[Math.floor(audioStreams.length / 2)];
 }
 
 function handleXtags(audioStreams: AudioStream[]) {
   const isDRC = (url: string) => url.includes("drc%3D1");
   const useDRC =
-    store.config.stableVolume && Boolean(audioStreams.find((a) => isDRC(a.url)));
+    store.config.stableVolume &&
+    Boolean(audioStreams.find((a) => isDRC(a.url)));
   const isOriginal = (a: { url: string }) => !a.url.includes("acont%3Ddubbed");
 
   return audioStreams
@@ -189,7 +205,19 @@ async function applyAudioStreams(
     return;
   }
 
-  const stream = await preferredStream(handleXtags(audioStreams));
+  const filtered = handleXtags(audioStreams);
+  const stream = await preferredStream(
+    filtered.length ? filtered : audioStreams,
+  );
+  if (!stream?.url) {
+    if (!prefetchNode) {
+      setStore((s) => {
+        s.player.status = t("player_audiostreams_null");
+        s.player.playbackState = "none";
+      });
+    }
+    return;
+  }
   const target = prefetchNode || store.player.audio;
   delete target.dataset.retried;
   target.src = proxyHandler(stream.url, Boolean(prefetchNode));

@@ -40,9 +40,36 @@ if (typeof (globalThis as any).navigator === "undefined") {
 import { describe, expect, test, beforeEach } from "bun:test";
 import { store, setStore, params, updateParam } from "../src/store";
 import { applyMetadata } from "../src/modules/playback";
+import {
+  getSavedProgress,
+  setSavedProgress,
+  removeSavedProgress,
+  PROGRESS_TTL_MS,
+} from "../src/utils";
+
+const memoryStorage = new Map<string, string>();
+if (typeof (globalThis as any).localStorage === "undefined") {
+  (globalThis as any).localStorage = {
+    get length() {
+      return memoryStorage.size;
+    },
+    key: (i: number) => Array.from(memoryStorage.keys())[i] ?? null,
+    getItem: (k: string) => memoryStorage.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      memoryStorage.set(k, v);
+    },
+    removeItem: (k: string) => {
+      memoryStorage.delete(k);
+    },
+    clear: () => {
+      memoryStorage.clear();
+    },
+  };
+}
 
 describe("player save progress and URL params", () => {
   beforeEach(() => {
+    localStorage.clear();
     updateParam("s");
     updateParam("t");
     setStore((s) => {
@@ -120,5 +147,30 @@ describe("player save progress and URL params", () => {
     expect(store.player.saveProgress).toBe(false);
     expect(params.has("s")).toBe(false);
     expect(params.has("t")).toBe(false);
+  });
+
+  test("persists progress timestamps in localStorage and deletes on removal", () => {
+    const now = 1_000_000;
+    setSavedProgress("vidA", 123.7, now);
+    expect(getSavedProgress("vidA", now)).toBe(123);
+
+    // Zero or negative removes the entry.
+    setSavedProgress("vidA", 0, now);
+    expect(getSavedProgress("vidA", now)).toBeNull();
+
+    setSavedProgress("vidB", 45, now);
+    removeSavedProgress("vidB", now);
+    expect(getSavedProgress("vidB", now)).toBeNull();
+    expect(localStorage.getItem("savedProgress")).toBeNull();
+  });
+
+  test("expires saved progress entries after 7 days", () => {
+    const start = 1_000_000;
+    setSavedProgress("oldVid", 90, start);
+    setSavedProgress("freshVid", 60, start + PROGRESS_TTL_MS - 1000);
+
+    const checkAt = start + PROGRESS_TTL_MS;
+    expect(getSavedProgress("oldVid", checkAt)).toBeNull();
+    expect(getSavedProgress("freshVid", checkAt)).toBe(60);
   });
 });

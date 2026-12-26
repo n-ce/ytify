@@ -3,9 +3,10 @@
   flex-direction: column;
   margin-bottom: var(--size-8);
 
-  svg {
-    transform: scale(9);
-    margin: var(--font-size-7) var(--font-size-6);
+  .about-logo {
+    width: var(--size-10);
+    height: var(--size-10);
+    margin: var(--size-3) 0;
   }
 
   a {
@@ -92,6 +93,7 @@
     }
 
     svg {
+      transform: scale(9);
       margin: 0 8px 3px 6px;
       display: inline-block;
     }

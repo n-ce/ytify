@@ -6,8 +6,9 @@ import {
   getSearchResults,
   t,
   setConfig,
+  updateParam,
 } from "@stores";
-import { idFromURL } from "@utils";
+import { idFromURL, getSavedProgress } from "@utils";
 import {
   fetchCollection,
   cleanseLibraryData,
@@ -18,7 +19,7 @@ import { getCachedTrackIds } from "@modules/audioCache";
 import { initTrackStore } from "@modules/trackStore";
 
 export default async function () {
-  // Handle /s/:id, /:prefix/:slug, /album/:id, /artist/:id, /channel/:id, /playlist/:id URLs by transforming them internally
+  // Handle /s/:id, /album/:id, /artist/:id, /channel/:id, /playlist/:id URLs by transforming them internally
   const pathParts = location.pathname.split("/");
   if (pathParts.length === 3) {
     const [, type, id] = pathParts;
@@ -26,10 +27,6 @@ export default async function () {
       if (type === "s") {
         params.set("s", id);
         history.replaceState({}, "", `/?s=${id}`);
-      } else if (type.length === 1 && id.length === 10) {
-        const fullId = type + id;
-        params.set("s", fullId);
-        history.replaceState({}, "", `/?s=${fullId}`);
       } else if (["album", "artist", "channel", "playlist"].includes(type)) {
         params.set(type, id);
         history.replaceState({}, "", `/?${type}=${id}`);
@@ -58,9 +55,15 @@ export default async function () {
   const artist = params.get("artist");
   const album = params.get("album");
 
-  if (collection || shared)
-    fetchCollection(collection || shared, Boolean(shared));
-  else if (channel) getList(channel, "channel");
+  if (shared) {
+    fetchCollection(shared, true);
+  } else if (collection) {
+    await initTrackStore();
+    setStore((s) => {
+      s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+    });
+    fetchCollection(collection, false);
+  } else if (channel) getList(channel, "channel");
   else if (playlist) getList(playlist, "playlist");
   else if (artist) getList(artist, "artist");
   else if (album) getList(album, "album");
@@ -93,12 +96,15 @@ export default async function () {
           s.nav.player.state = true;
         });
       await player(id);
-      const t = params.get("t");
-      if (t) {
-        store.player.audio.currentTime = Number(t);
+      const tParam = params.get("t");
+      const resumeAt = tParam ? Number(tParam) : getSavedProgress(id);
+      if (resumeAt && resumeAt > 0) {
+        store.player.audio.currentTime = resumeAt;
         setStore((s) => {
-          s.player.currentTime = Number(t);
+          s.player.currentTime = resumeAt;
+          s.player.saveProgress = true;
         });
+        if (!tParam) updateParam("t", String(resumeAt));
       }
     }
   }
@@ -123,10 +129,12 @@ export default async function () {
     });
   }
 
-  await initTrackStore();
-  setStore((s) => {
-    s.libraryUpdated = (s.libraryUpdated || 0) + 1;
-  });
+  if (!collection || shared) {
+    await initTrackStore();
+    setStore((s) => {
+      s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+    });
+  }
   seedReservedCollections();
   cleanseLibraryData();
 

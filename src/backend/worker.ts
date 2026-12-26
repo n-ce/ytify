@@ -6,7 +6,7 @@ import getFeatured from "./getFeatured.js";
 import getPlaylist from "./getPlaylist.js";
 import getSearch from "./getSearch.js";
 import getSearchSuggestions from "./getSearchSuggestions.js";
-import getSimilar from "./getSimilar.js";
+import getSimilarSuggestions from "./getSimilarSuggestions.js";
 import getSubFeed from "./getSubFeed.js";
 // import getSongData from "./getSongData.js";
 import { getSharedTracks, upsertSharedTracks } from "./sharedTracks.js";
@@ -23,6 +23,7 @@ export interface Env {
   TRACKS_DB?: D1Database;
   INTERNAL_TOKEN?: string;
   CATALOG_BASE_URL?: string;
+  LB_TOKEN?: string;
 }
 
 const ALLOWED_ORIGINS = [
@@ -487,7 +488,12 @@ export default {
           const limit = searchParams.get("limit");
           if (!title || !artist)
             throw new Error("Missing title or artist parameter");
-          data = await getSimilar({ title, artist, limit: limit || undefined });
+          data = await getSimilarSuggestions({
+            title,
+            artist,
+            limit: limit || undefined,
+            token: env?.LB_TOKEN,
+          });
           break;
         }
         case "subfeed": {

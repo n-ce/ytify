@@ -18,7 +18,11 @@ export default function () {
       class={{ "is-music": Boolean(store.player.isMusic) }}
       src={store.player.mediaArtwork}
       crossorigin="anonymous"
-      alt={"Media Artwork for " + store.player.stream.title}
+      alt={
+        store.player.stream.title
+          ? "Media Artwork for " + store.player.stream.title
+          : "ytify"
+      }
       onLoad={() => {
         if (imgRef.naturalWidth === 120) handler();
       }}

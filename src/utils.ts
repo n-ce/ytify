@@ -241,6 +241,81 @@ export function lsKeys(prefix = ""): string[] {
   }
 }
 
+/* Saved playback progress with 7-day expiry */
+
+const PROGRESS_KEY = "savedProgress";
+export const PROGRESS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+type SavedProgressEntry = { t: number; savedAt: number };
+type SavedProgressMap = Record<string, SavedProgressEntry>;
+
+function readPrunedProgress(now = Date.now()): {
+  map: SavedProgressMap;
+  changed: boolean;
+} {
+  const raw = lsGetJSON<SavedProgressMap>(PROGRESS_KEY, {});
+  const map: SavedProgressMap = {};
+  let changed = false;
+
+  if (raw && typeof raw === "object") {
+    for (const [id, entry] of Object.entries(raw)) {
+      if (
+        entry &&
+        typeof entry.t === "number" &&
+        Number.isFinite(entry.t) &&
+        entry.t > 0 &&
+        typeof entry.savedAt === "number" &&
+        now - entry.savedAt < PROGRESS_TTL_MS
+      ) {
+        map[id] = entry;
+      } else {
+        changed = true;
+      }
+    }
+  }
+
+  return { map, changed };
+}
+
+function writeProgressMap(map: SavedProgressMap): void {
+  if (Object.keys(map).length === 0) lsRemove(PROGRESS_KEY);
+  else lsSetJSON(PROGRESS_KEY, map);
+}
+
+export function getSavedProgress(id: string, now = Date.now()): number | null {
+  if (!id) return null;
+  const { map, changed } = readPrunedProgress(now);
+  if (changed) writeProgressMap(map);
+  return map[id]?.t ?? null;
+}
+
+export function setSavedProgress(
+  id: string,
+  seconds: number,
+  now = Date.now(),
+): void {
+  if (!id) return;
+  const t = Math.floor(seconds);
+  const { map } = readPrunedProgress(now);
+  if (!Number.isFinite(t) || t <= 0) {
+    delete map[id];
+  } else {
+    map[id] = { t, savedAt: now };
+  }
+  writeProgressMap(map);
+}
+
+export function removeSavedProgress(id: string, now = Date.now()): void {
+  if (!id) return;
+  const { map, changed } = readPrunedProgress(now);
+  if (id in map) {
+    delete map[id];
+    writeProgressMap(map);
+  } else if (changed) {
+    writeProgressMap(map);
+  }
+}
+
 /* Array helpers */
 
 export function unique<T>(arr: T[]): T[] {

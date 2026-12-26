@@ -5,7 +5,11 @@ import {
 } from "@components/MediaPartials";
 import { store, setStore, playPrev, setVolume, updateParam, t } from "@stores";
 import { VOLUME_PRESETS } from "@config";
-import { convertSStoHHMMSS } from "@utils";
+import {
+  convertSStoHHMMSS,
+  setSavedProgress,
+  removeSavedProgress,
+} from "@utils";
 import { Accessor, For, onSettled, Setter, Show } from "solid-js";
 
 export default function (_: {
@@ -51,7 +55,9 @@ export default function (_: {
           <p id="currentDuration">
             {convertSStoHHMMSS(store.player.currentTime)}
           </p>
-          <p id="fullDuration">{convertSStoHHMMSS(store.player.fullDuration)}</p>
+          <p id="fullDuration">
+            {convertSStoHHMMSS(store.player.fullDuration)}
+          </p>
         </div>
       </span>
 
@@ -161,18 +167,22 @@ export default function (_: {
             aria-label={t("player_save_progress")}
             class={`ri-signpost-${store.player.saveProgress ? "fill" : "line"}`}
             onClick={() => {
+              const id = store.player.stream.id;
               if (store.player.saveProgress) {
                 setStore((s) => {
                   s.player.saveProgress = false;
                 });
                 updateParam("t");
                 updateParam("s");
+                if (id) removeSavedProgress(id);
               } else {
                 setStore((s) => {
                   s.player.saveProgress = true;
                 });
-                if (store.player.stream.id)
-                  updateParam("s", store.player.stream.id);
+                if (id) {
+                  updateParam("s", id);
+                  setSavedProgress(id, store.player.currentTime);
+                }
                 updateParam("t", store.player.currentTime.toString());
               }
             }}

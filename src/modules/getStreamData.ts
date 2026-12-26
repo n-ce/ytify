@@ -13,6 +13,7 @@ const instances = shuffle([
 export default async function (
   id: string,
   signal?: AbortSignal,
+  excludeProxies: string[] = [],
 ): Promise<Invidious | Record<"error" | "message", string>> {
   const fetchData = async (proxy: string): Promise<Invidious> => {
     const url = proxy
@@ -56,28 +57,28 @@ export default async function (
   };
 
   async function getData() {
-    // 1. Try current proxy first if available
-    if (store.player.proxy) {
-      const p = store.player.proxy || instances[0];
+    // 1. Try current proxy first if available and not excluded
+    const currentProxy = store.player.proxy;
+    if (currentProxy && !excludeProxies.includes(currentProxy)) {
       try {
-        const data = await fetchData(p);
-        data.proxy = p;
+        const data = await fetchData(currentProxy);
+        data.proxy = currentProxy;
         return data;
       } catch (e) {
         console.warn(
-          `Prefetch failed with error ${(e as Error).message} on ${p}, starting retries...`,
+          `Prefetch failed with error ${(e as Error).message} on ${currentProxy}, starting retries...`,
         );
       }
     }
 
-    // 2. One by one retry through all instances
+    // 2. One by one retry through all non-excluded instances
     for (const proxy of instances) {
-      if (proxy === store.player.proxy) continue;
+      if (proxy === currentProxy || excludeProxies.includes(proxy)) continue;
       try {
         const data = await fetchData(proxy);
         data.proxy = proxy;
         return data;
-      } catch (e) {
+      } catch {
         console.warn(`Proxy ${proxy} failed, trying next...`);
       }
     }
