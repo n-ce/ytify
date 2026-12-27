@@ -13,7 +13,8 @@ import { isTopicAuthor, stripTopic } from "@utils";
 import { setStore, store, t, getList, addToQueue, openSubView } from "@stores";
 
 export default function () {
-  const isMusic = isTopicAuthor(store.actionsMenu?.author);
+  const isNavidrome = () => Boolean(store.actionsMenu?.id.startsWith("nd:"));
+  const isMusic = isTopicAuthor(store.actionsMenu?.author) || isNavidrome();
   let dialog!: HTMLDialogElement;
 
   function closeDialog() {
@@ -46,6 +47,10 @@ export default function () {
         authorId={store.actionsMenu?.authorId || ""}
         author={store.actionsMenu?.author || ""}
         duration={store.actionsMenu?.duration || ""}
+        img={store.actionsMenu?.img}
+        albumId={store.actionsMenu?.albumId}
+        albumTitle={store.actionsMenu?.albumTitle}
+        audioMeta={store.actionsMenu?.audioMeta}
         type={isMusic ? "song" : "video"}
         context={store.actionsMenu?.context}
       />
@@ -53,26 +58,28 @@ export default function () {
       <ul onClick={(e: Event) => e.stopPropagation()}>
         <li class="clxnShelf" tabindex="-1">
           <LikeButton />
-          <i
-            aria-label={t("library_listen_later")}
-            class={`ri-calendar-schedule-${isListenLater() ? "fill" : "line"}`}
-            onClick={() => {
-              const { actionsMenu } = store;
-              if (actionsMenu) {
-                if (isListenLater())
-                  removeFromCollection("listenLater", [actionsMenu.id]);
-                else addToCollection("listenLater", [actionsMenu]);
+          <Show when={!isNavidrome()}>
+            <i
+              aria-label={t("library_listen_later")}
+              class={`ri-calendar-schedule-${isListenLater() ? "fill" : "line"}`}
+              onClick={() => {
+                const { actionsMenu } = store;
+                if (actionsMenu) {
+                  if (isListenLater())
+                    removeFromCollection("listenLater", [actionsMenu.id]);
+                  else addToCollection("listenLater", [actionsMenu]);
 
-                setIsListenLater(!isListenLater());
-              }
-            }}
-          ></i>
-          <i aria-label={t("collection_selector_add_to")}>
-            <CollectionSelector
-              close={closeDialog}
-              data={[store.actionsMenu as TrackItem]}
-            />
-          </i>
+                  setIsListenLater(!isListenLater());
+                }
+              }}
+            ></i>
+            <i aria-label={t("collection_selector_add_to")}>
+              <CollectionSelector
+                close={closeDialog}
+                data={[store.actionsMenu as TrackItem]}
+              />
+            </i>
+          </Show>
         </li>
 
         <li
@@ -125,8 +132,12 @@ export default function () {
             setStore((s) => {
               s.queue.isLoading = true;
             });
-            import("@modules/getRadio")
-              .then((mod) => mod.default(id))
+            const fetchRadio = id.startsWith("nd:")
+              ? import("@modules/navidrome/playback").then((mod) =>
+                  mod.getNavidromeRadio(id),
+                )
+              : import("@modules/getRadio").then((mod) => mod.default(id));
+            fetchRadio
               .then((data) => {
                 setStore((s) => {
                   s.queue.list = [];
@@ -257,42 +268,44 @@ export default function () {
           {t("actions_menu_debug_info")}
         </li>
 
-        <li
-          tabindex="8"
-          onClick={() => {
-            const id = store.actionsMenu?.id;
-            if (id) {
-              const shareUrl = `${location.origin}/?s=${id}`;
-              if (navigator.share) {
-                navigator
-                  .share({
-                    title: store.actionsMenu?.title || "Shared Link",
-                    url: shareUrl,
-                  })
-                  .catch(console.error);
-              } else {
-                navigator.clipboard.writeText(shareUrl);
-                setStore((s) => {
-                  s.snackbar = "Link copied to clipboard";
-                });
+        <Show when={!isNavidrome()}>
+          <li
+            tabindex="8"
+            onClick={() => {
+              const id = store.actionsMenu?.id;
+              if (id) {
+                const shareUrl = `${location.origin}/?s=${id}`;
+                if (navigator.share) {
+                  navigator
+                    .share({
+                      title: store.actionsMenu?.title || "Shared Link",
+                      url: shareUrl,
+                    })
+                    .catch(console.error);
+                } else {
+                  navigator.clipboard.writeText(shareUrl);
+                  setStore((s) => {
+                    s.snackbar = "Link copied to clipboard";
+                  });
+                }
               }
-            }
-            closeDialog();
-          }}
-        >
-          <i class="ri-share-forward-line"></i>
-          {t("actions_menu_share")}
-        </li>
+              closeDialog();
+            }}
+          >
+            <i class="ri-share-forward-line"></i>
+            {t("actions_menu_share")}
+          </li>
 
-        <li
-          tabindex="9"
-          onClick={() => {
-            open("https://www.youtube.com/watch?v=" + store.actionsMenu?.id);
-          }}
-        >
-          <i class="ri-youtube-fill"></i>
-          {t("actions_menu_yt_link")}
-        </li>
+          <li
+            tabindex="9"
+            onClick={() => {
+              open("https://www.youtube.com/watch?v=" + store.actionsMenu?.id);
+            }}
+          >
+            <i class="ri-youtube-fill"></i>
+            {t("actions_menu_yt_link")}
+          </li>
+        </Show>
       </ul>
     </dialog>
   );

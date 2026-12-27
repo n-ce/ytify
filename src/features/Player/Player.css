@@ -243,7 +243,7 @@
   background-color: var(--onBg);
   border-radius: var(--roundness);
   padding: 0 var(--size-3);
-  overflow: scroll;
+  overflow-y: auto;
 
   p {
     margin: var(--size-5) 0;

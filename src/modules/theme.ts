@@ -72,16 +72,22 @@ export function themer(themeOverride?: "auto" | "light" | "dark") {
   const initColor = "220, 220, 220";
   const { stream } = store.player;
   const { loadImage } = store.config;
-  if (loadImage && stream?.id)
-    import("./extractColorFromImage")
-      .then((mod) => mod.default)
-      .then((e) => e(generateImageUrl(stream.id, "mq"), true))
-      .then((colors) => colorInjector(colors, themeOverride));
-  else
-    colorInjector(
-      initColor.split(",").map((s) => parseInt(s)),
-      themeOverride,
-    );
+  if (loadImage && stream?.id) {
+    const imgUrl = stream.id.startsWith("nd:")
+      ? stream.img || ""
+      : generateImageUrl(stream.id, "mq");
+    if (imgUrl) {
+      import("./extractColorFromImage")
+        .then((mod) => mod.default)
+        .then((e) => e(imgUrl, true))
+        .then((colors) => colorInjector(colors, themeOverride));
+      return;
+    }
+  }
+  colorInjector(
+    initColor.split(",").map((s) => parseInt(s)),
+    themeOverride,
+  );
 }
 
 export function applyPanelRatio(ratio: PanelRatio | string) {

@@ -231,6 +231,11 @@ export async function player(id?: string) {
 
   if (!id) return;
 
+  if (id.startsWith("nd:")) {
+    const { playNavidromeTrack } = await import("@modules/navidrome/playback");
+    return playNavidromeTrack(id);
+  }
+
   const enforceVideo = !store.player.isMusic && store.player.isWatching;
 
   if (!enforceVideo) {

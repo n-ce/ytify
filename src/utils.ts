@@ -96,6 +96,7 @@ export function pickImage(
 
 export function generateImageUrl(id: string, res: string, music?: boolean) {
   if (!id || id.includes("maxresdefault")) return "";
+  if (/^https?:\/\//.test(id)) return id;
   const proxy = "https://wsrv.nl?url=https://";
   let suffix = "";
   let prefix = "";

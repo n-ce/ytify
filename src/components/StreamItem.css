@@ -100,15 +100,6 @@
         letter-spacing: var(--font-letterspacing-1);
         opacity: 0.9;
       }
-
-      .author.clickable {
-        pointer-events: auto;
-        cursor: pointer;
-
-        &:hover {
-          text-decoration: underline;
-        }
-      }
     }
   }
 

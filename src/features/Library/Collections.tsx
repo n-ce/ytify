@@ -53,7 +53,8 @@ export default function (props: {
   );
 
   const showDiscovery = createMemo(
-    () => props.scope === "quickAccess" && store.config.librarySections.discovery,
+    () =>
+      props.scope === "quickAccess" && store.config.librarySections.discovery,
   );
 
   const hasVisibleItems = createMemo(

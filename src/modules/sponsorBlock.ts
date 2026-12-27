@@ -59,7 +59,11 @@ export async function fetchSponsorSegments(
 
 export function checkSponsorBlock(currentTime: number): void {
   // Never skip inside music ("- Topic") playback.
-  if (!store.config.sponsorblock || store.player.isMusic || segments.length === 0) {
+  if (
+    !store.config.sponsorblock ||
+    store.player.isMusic ||
+    segments.length === 0
+  ) {
     return;
   }
 

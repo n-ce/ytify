@@ -28,6 +28,7 @@ updateLang().then(boot, boot);
 const views = {
   search: lazy(() => import("@features/Search")),
   library: lazy(() => import("@features/Library")),
+  navidrome: lazy(() => import("@features/Navidrome")),
   list: lazy(() => import("@features/List")),
   queue: lazy(() => import("@features/Queue")),
   player: lazy(() => import("@features/Player")),
@@ -175,6 +176,9 @@ export default function App() {
       } else if (e.key === "3") {
         e.preventDefault();
         handleNavClick("library");
+      } else if (e.key === "4" && store.config.navidrome) {
+        e.preventDefault();
+        handleNavClick("navidrome");
       } else if (e.key === "/") {
         e.preventDefault();
         handleNavClick("search");
@@ -239,6 +243,13 @@ export default function App() {
               </Match>
               <Match when={store.nav.active === "library"}>
                 <views.library />
+              </Match>
+              <Match
+                when={
+                  store.nav.active === "navidrome" && store.config.navidrome
+                }
+              >
+                <views.navidrome />
               </Match>
             </Switch>
           </div>

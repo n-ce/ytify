@@ -1,4 +1,11 @@
-import { onSettled, createEffect, For, createSignal, Show } from "solid-js";
+import {
+  onSettled,
+  createEffect,
+  For,
+  createSignal,
+  Show,
+  lazy,
+} from "solid-js";
 import "./Settings.css";
 import {
   store,
@@ -19,6 +26,8 @@ import {
 import { quickSwitch } from "@modules/playback";
 import { themer, applyPanelRatio } from "@modules/theme";
 import Dropdown from "./Dropdown";
+
+const NavidromeSettings = lazy(() => import("./NavidromeSettings"));
 
 export default function () {
   let settingsSection!: HTMLDivElement;
@@ -283,6 +292,27 @@ export default function () {
           <option value="light">{t("settings_theming_scheme_light")}</option>
           <option value="dark">{t("settings_theming_scheme_dark")}</option>
         </Selector>
+
+        {/* Plugins */}
+        <Toggle
+          name="settings_navidrome_plugin"
+          checked={Boolean(store.config.navidrome)}
+          onClick={() => {
+            setConfig("navidrome", !store.config.navidrome);
+          }}
+        />
+        <div
+          class={[
+            "plugin-accordion",
+            { open: Boolean(store.config.navidrome) },
+          ]}
+        >
+          <div class="plugin-accordion-inner">
+            <Show when={store.config.navidrome}>
+              <NavidromeSettings />
+            </Show>
+          </div>
+        </div>
       </div>
       <br />
       <br />

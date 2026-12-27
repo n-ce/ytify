@@ -230,7 +230,17 @@ export default function (props: { onClose: () => void }) {
       const artist = stripTopic(author);
       const duration = Math.floor(store.player.fullDuration || 0);
 
-      void resolveLyrics(title, artist, duration, controller.signal)
+      const loadLyrics = async () => {
+        if (id.startsWith("nd:") && store.config.navidrome) {
+          const { getNavidromeLyrics } =
+            await import("@modules/navidrome/playback");
+          const ndLyrics = await getNavidromeLyrics(id);
+          if (ndLyrics) return ndLyrics;
+        }
+        return resolveLyrics(title, artist, duration, controller.signal);
+      };
+
+      void loadLyrics()
         .then((result) => {
           if (!active) return;
           if (!result) {

@@ -1,7 +1,7 @@
 /*
 * Auto-generated RemixIcon subset
-* Total icons: 65
-* Generated at: 2026-11-12T20:03:04.688Z
+* Total icons: 72
+* Generated at: 2026-12-27T15:33:02.929Z
 */
 
 @font-face {
@@ -40,6 +40,10 @@
 
 .ri-calendar-schedule-line:before {
   content: "\f3f2";
+}
+
+.ri-check-line:before {
+  content: "\eb7b";
 }
 
 .ri-checkbox-fill:before {
@@ -90,8 +94,20 @@
   content: "\ec86";
 }
 
+.ri-error-warning-line:before {
+  content: "\eca1";
+}
+
 .ri-export-line:before {
   content: "\f436";
+}
+
+.ri-eye-line:before {
+  content: "\ecb5";
+}
+
+.ri-eye-off-line:before {
+  content: "\ecb7";
 }
 
 .ri-forward-15-line:before {
@@ -162,6 +178,10 @@
   content: "\f00e";
 }
 
+.ri-price-tag-3-line:before {
+  content: "\f023";
+}
+
 .ri-radio-line:before {
   content: "\f052";
 }
@@ -184,6 +204,14 @@
 
 .ri-search-2-line:before {
   content: "\f0cd";
+}
+
+.ri-server-fill:before {
+  content: "\f0df";
+}
+
+.ri-server-line:before {
+  content: "\f0e0";
 }
 
 .ri-settings-line:before {

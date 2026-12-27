@@ -103,6 +103,7 @@ const createDefaultConfig = () => ({
   libraryTab: "quickAccess" as LibraryTab,
   librarySort: "modified" as LibrarySort,
   sponsorblock: false,
+  navidrome: false,
 });
 
 export type AppConfig = ReturnType<typeof createDefaultConfig>;

@@ -98,7 +98,9 @@ export default {
 
     // Require an allowed Origin/Referer (or same-origin allowed host) for search routes
     if (
-      (path === "search" || path === "search-suggestions") &&
+      (path === "search" ||
+        path === "search-albums" ||
+        path === "search-suggestions") &&
       !isAllowedOrigin &&
       !isAllowedReferer &&
       !isSameOriginAllowed
@@ -475,6 +477,12 @@ export default {
           data = await getSearch({ q, f: "album" });
           break;
         }
+        case "search-albums": {
+          const q = searchParams.get("q");
+          if (!q) throw new Error("Missing q parameter");
+          data = await getSearch({ q, f: "album" });
+          break;
+        }
         case "search-suggestions": {
           const q = searchParams.get("q");
           const music = searchParams.get("music") === "true";
@@ -519,7 +527,9 @@ export default {
       return jsonCachedResponse(
         data,
         corsHeaders,
-        path === "search" || path === "search-suggestions"
+        path === "search" ||
+          path === "search-albums" ||
+          path === "search-suggestions"
           ? "public, max-age=3600, s-maxage=3600, stale-while-revalidate=1800"
           : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400",
         request,

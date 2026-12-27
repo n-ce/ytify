@@ -29,8 +29,8 @@ export default async function (
   const id = prefetch || store.player.stream.id;
   const { proxy } = store.player;
 
-  // OPFS/blob URLs cannot be rewritten to an Invidious proxy.
-  if (src.startsWith("blob:")) {
+  // OPFS/blob URLs and Navidrome direct streams cannot be rewritten to an Invidious proxy.
+  if (src.startsWith("blob:") || id.startsWith("nd:")) {
     if (!prefetch) {
       setStore((s) => {
         s.player.playbackState = "none";

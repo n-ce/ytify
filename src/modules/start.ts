@@ -44,6 +44,10 @@ export default async function () {
     setStore((s) => {
       s.nav.active = "library";
     });
+  } else if (params.has("navidrome") && store.config.navidrome) {
+    setStore((s) => {
+      s.nav.active = "navidrome";
+    });
   }
 
   const { shareAction } = store.config;

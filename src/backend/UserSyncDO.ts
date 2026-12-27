@@ -19,12 +19,7 @@ interface LibrarySnapshot {
   tracks: Collection;
   trackIds?: string[];
   [key: string]:
-    | Collection
-    | Meta
-    | CollectionData
-    | number
-    | string
-    | undefined;
+    Collection | Meta | CollectionData | number | string | undefined;
 }
 
 interface DeltaPayload {
@@ -164,8 +159,9 @@ export class UserSyncDO {
         0 ||
       this.sql.exec<{ c: number }>("SELECT count(*) as c FROM tracks").one().c >
         0 ||
-      this.sql.exec<{ c: number }>("SELECT count(*) as c FROM user_tracks").one()
-        .c > 0
+      this.sql
+        .exec<{ c: number }>("SELECT count(*) as c FROM user_tracks")
+        .one().c > 0
     );
   }
 
@@ -288,7 +284,8 @@ export class UserSyncDO {
           });
         }
         if (m === "PUT") {
-          const sharedOnly = request.headers.get("X-Shared-Tracks-Only") === "1";
+          const sharedOnly =
+            request.headers.get("X-Shared-Tracks-Only") === "1";
           const snapshot = (await request.json()) as LibrarySnapshot;
           if (sharedOnly) {
             const ids = Array.from(
@@ -445,7 +442,8 @@ export class UserSyncDO {
         }
 
         if (m === "PUT") {
-          const sharedOnly = request.headers.get("X-Shared-Tracks-Only") === "1";
+          const sharedOnly =
+            request.headers.get("X-Shared-Tracks-Only") === "1";
           const delta = (await request.json()) as DeltaPayload;
           const now = Date.now();
 

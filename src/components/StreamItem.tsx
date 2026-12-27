@@ -6,7 +6,7 @@ import {
   isTopicAuthor,
   stripTopic,
 } from "@utils";
-import { store, setStore, getList } from "@stores";
+import { store, setStore } from "@stores";
 import { removeFromCollection, getCollectionItems } from "@modules/library";
 import { player } from "@modules/playback";
 import { getCachedThumbnailUrl } from "@modules/audioCache";
@@ -29,12 +29,14 @@ export default function (
 ) {
   const isAlbum =
     data.context?.id.startsWith("MPREb") || store.list.type === "album";
+  const isNavidrome = data.id.startsWith("nd:");
   const isFromArtist = data.context?.id?.startsWith("Artist - ");
-  const isMusic = isTopicAuthor(data.author);
+  const isMusic = isTopicAuthor(data.author) || isNavidrome;
   const music =
     data.type === "song" ||
     data.context?.id === "favorites" ||
     isFromArtist ||
+    isNavidrome ||
     (data.context?.src === "queue" && isMusic);
 
   const [getImage, setImage] = createSignal(
@@ -77,6 +79,11 @@ export default function (
   }
 
   function handleThumbnailError() {
+    if (isNavidrome) {
+      setImage("/logo/x192.png");
+      parent.classList.remove("ravel");
+      return;
+    }
     getCachedThumbnailUrl(data.id, music).then((cached) => {
       if (cached) {
         setImage(cached);
@@ -105,7 +112,7 @@ export default function (
     });
   }
 
-  if (store.config.loadImage && !isAlbum) {
+  if (store.config.loadImage && !isAlbum && !isNavidrome) {
     getCachedThumbnailUrl(data.id, music).then((cached) => {
       if (cached) setImage(cached);
     });
@@ -158,7 +165,10 @@ export default function (
               author: data.author || "",
               duration: data.duration,
               authorId: data.authorId || "",
+              ...(data.img ? { img: data.img } : {}),
               ...(data.albumId ? { albumId: data.albumId } : {}),
+              ...(data.albumTitle ? { albumTitle: data.albumTitle } : {}),
+              ...(data.audioMeta ? { audioMeta: data.audioMeta } : {}),
             };
             s.player.context = {
               id: data.context?.id || "",
@@ -233,7 +243,10 @@ export default function (
               duration: data.duration,
               authorId: data.authorId,
               context: data.context,
+              ...(data.img ? { img: data.img } : {}),
               ...(data.albumId ? { albumId: data.albumId } : {}),
+              ...(data.albumTitle ? { albumTitle: data.albumTitle } : {}),
+              ...(data.audioMeta ? { audioMeta: data.audioMeta } : {}),
             };
           });
         }
@@ -258,33 +271,7 @@ export default function (
           {data.title}
         </p>
         <div class="avu">
-          <p
-            class={[
-              "author truncate",
-              {
-                clickable:
-                  Boolean(data.authorId) &&
-                  !data.removeMode &&
-                  !data.mark?.mode(),
-              },
-            ]}
-            onClick={(e) => {
-              if (!data.authorId || data.removeMode || data.mark?.mode())
-                return;
-              e.preventDefault();
-              e.stopPropagation();
-              if (data.author) {
-                setStore((s) => {
-                  s.list.name = isTopicAuthor(data.author)
-                    ? "Artist - " + stripTopic(data.author)
-                    : "";
-                });
-              }
-              void getList(data.authorId, isMusic ? "artist" : "channel");
-            }}
-          >
-            {stripTopic(data.author)}
-          </p>
+          <p class="author truncate">{stripTopic(data.author)}</p>
           <Show when={!isAlbum}>
             <p class="viewsXuploaded truncate">{data.subtext}</p>
           </Show>

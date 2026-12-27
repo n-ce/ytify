@@ -9,6 +9,31 @@
 html {
   height: 100dvh;
   background: var(--trueBg);
+  --scrollbar-thumb: color-mix(in srgb, var(--text) 55%, var(--bg));
+  --scrollbar-track: transparent;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@media (prefers-contrast: more) {
+  html {
+    --scrollbar-thumb: var(--text);
+    --scrollbar-track: var(--bg);
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
 }
 
 body {

@@ -13,6 +13,11 @@ export default function (data: YTListItem) {
     img.parentElement!.classList.remove("ravel");
   }
   function handleError() {
+    if (data.id.startsWith("nd:")) {
+      unravel();
+      setThumbnail("/logo/x192.png");
+      return;
+    }
     const src = getThumbnail();
     if (src.includes("vi_webp")) {
       setThumbnail(src.replace(".webp", ".jpg").replace("vi_webp", "vi"));

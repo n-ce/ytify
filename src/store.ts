@@ -37,7 +37,8 @@ export const params = new URL(
   typeof location !== "undefined" ? location.href : "https://ytify.app/",
 ).searchParams;
 
-export type MainFeature = "queue" | "search" | "library" | "list" | "settings";
+export type MainFeature =
+  "queue" | "search" | "library" | "navidrome" | "list" | "settings";
 type SidePanel = "player";
 
 type NavState = {
@@ -59,6 +60,7 @@ const createNavInitialState = (): NavState => ({
   queue: { ref: null },
   search: { ref: null },
   library: { ref: null },
+  navidrome: { ref: null },
   list: { ref: null },
   settings: { ref: null },
 });
@@ -294,12 +296,17 @@ function getCleanHref(targetFeature: MainFeature): string {
   if (typeof location === "undefined") return "";
   const url = new URL(location.href);
   url.searchParams.delete("library");
+  url.searchParams.delete("navidrome");
   params.delete("library");
+  params.delete("navidrome");
 
   let query = url.searchParams.toString();
   if (targetFeature === "library") {
     params.set("library", "");
     query = query ? `${query}&library` : "library";
+  } else if (targetFeature === "navidrome") {
+    params.set("navidrome", "");
+    query = query ? `${query}&navidrome` : "navidrome";
   }
   return url.pathname + (query ? `?${query}` : "") + url.hash;
 }
@@ -349,16 +356,19 @@ export function closeSubView() {
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", (e) => {
     if (e.state?.panel) {
+      params.delete("library");
+      params.delete("navidrome");
       if (e.state.panel === "library") {
         params.set("library", "");
-      } else {
-        params.delete("library");
+      } else if (e.state.panel === "navidrome") {
+        params.set("navidrome", "");
       }
       setStore((s) => {
         s.nav.active = e.state.panel;
       });
     } else {
       params.delete("library");
+      params.delete("navidrome");
       setStore((s) => {
         s.nav.active = "search";
       });
@@ -403,10 +413,14 @@ export function updateParam(param: Params, value?: string) {
   } else params.delete(param);
 
   params.delete("library");
+  params.delete("navidrome");
   let str = params.toString();
   if (store.nav.active === "library") {
     params.set("library", "");
     str = str ? `${str}&library` : "library";
+  } else if (store.nav.active === "navidrome") {
+    params.set("navidrome", "");
+    str = str ? `${str}&navidrome` : "navidrome";
   }
 
   if (typeof history !== "undefined" && typeof location !== "undefined") {
@@ -572,6 +586,12 @@ createRoot(() => {
       historyTimeoutId = setTimeout(() => {
         if (historyID === id && playCountedForTrackId !== id) {
           playCountedForTrackId = id;
+          if (id.startsWith("nd:")) {
+            import("@modules/navidrome/playback").then((m) =>
+              m.recordNavidromePlay(store.player.stream),
+            );
+            return;
+          }
           recordTrackPlay(store.player.stream);
 
           if (store.config.similarContent && store.player.isMusic)
@@ -632,6 +652,7 @@ createRoot(() => {
     });
   };
 
+  let lastNdTick = -1;
   audio.ontimeupdate = () => {
     if (
       typeof document !== "undefined" &&
@@ -649,7 +670,20 @@ createRoot(() => {
     setStore((s) => {
       s.player.currentTime = seconds;
     });
-    checkSponsorBlock(audio.currentTime);
+    if (store.player.stream.id.startsWith("nd:")) {
+      if (seconds !== lastNdTick) {
+        lastNdTick = seconds;
+        import("@modules/navidrome/playback").then((m) =>
+          m.onNavidromeTimeUpdate(
+            store.player.stream.id,
+            seconds,
+            fullDuration,
+          ),
+        );
+      }
+    } else {
+      checkSponsorBlock(audio.currentTime);
+    }
 
     // Artwork background pans with the progress, motion backgrounds only.
     if (
@@ -957,13 +991,22 @@ export async function getSearchResults(
   try {
     const isYtmOnly = searchFilter === "album";
     const data = isYtmOnly
-      ? await fetch(
-          `${store.api}/search?q=${encodeURIComponent(query)}&f=${searchFilter}`,
-          { signal: controller.signal },
-        ).then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.json() as Promise<(YTItem | YTListItem)[]>;
+      ? await fetch(`/search-albums?q=${encodeURIComponent(query)}`, {
+          signal: controller.signal,
         })
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json() as Promise<(YTItem | YTListItem)[]>;
+          })
+          .catch(() =>
+            fetch(
+              `${store.api}/search?q=${encodeURIComponent(query)}&f=album`,
+              { signal: controller.signal },
+            ).then((res) => {
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              return res.json() as Promise<(YTItem | YTListItem)[]>;
+            }),
+          )
       : await import("@modules/getSearchResults").then((m) =>
           m.fetchInvidiousSearch(query, searchFilter, controller.signal),
         );
@@ -994,6 +1037,13 @@ export async function getList(
   type: "playlist" | "channel" | "album" | "artist",
   all?: boolean,
 ) {
+  if (id.startsWith("nd:")) {
+    openSubView("list");
+    store.nav.list.ref?.scrollIntoView({ behavior: "smooth" });
+    const { loadNavidromeList } = await import("@modules/navidrome/list");
+    return loadNavidromeList(id);
+  }
+
   setStore((s) => {
     s.list.hasContinuation = false;
     s.list.isLoading = true;

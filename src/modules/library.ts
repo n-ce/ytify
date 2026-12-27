@@ -299,7 +299,7 @@ export function recordTrackPlay(track: TrackItem) {
 }
 
 export function cacheTrackOnFinished(track: TrackItem) {
-  if (!track?.id) return;
+  if (!track?.id || track.id.startsWith("nd:")) return;
   if (store.config.cachingMode === "auto") {
     syncAudioCache([track.id], isTopicAuthor(track.author));
   }

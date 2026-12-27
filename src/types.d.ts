@@ -5,9 +5,37 @@ declare global {
   type TranslationKeys = keyof typeof en;
   type SyncState = "synced" | "syncing" | "dirty" | "error";
   type Features =
-    "search" | "library" | "player" | "list" | "settings" | "queue";
+    | "search"
+    | "library"
+    | "navidrome"
+    | "player"
+    | "list"
+    | "settings"
+    | "queue";
   type Context =
-    "" | "search" | "playlists" | "collection" | "channels" | "queue" | "album";
+    | ""
+    | "search"
+    | "playlists"
+    | "collection"
+    | "channels"
+    | "queue"
+    | "album"
+    | "navidrome";
+
+  interface TrackAudioMeta {
+    suffix?: string;
+    bitRate?: number;
+    bitDepth?: number;
+    samplingRate?: number;
+    size?: number;
+    contentType?: string;
+    year?: number;
+    genre?: string;
+    playCount?: number;
+    starred?: boolean;
+    track?: number;
+    discNumber?: number;
+  }
 
   interface YTImage {
     url: string;
@@ -25,6 +53,7 @@ declare global {
     modified?: number;
     albumId?: string;
     albumTitle?: string;
+    audioMeta?: TrackAudioMeta;
     context?: {
       src: Context;
       id: string;

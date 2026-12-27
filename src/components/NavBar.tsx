@@ -1,3 +1,4 @@
+import { Show } from "solid-js";
 import { store, openSubView, t, getList } from "@stores";
 import { fetchCollection } from "@modules/library";
 
@@ -46,6 +47,23 @@ export default function NavBar() {
           }
         }}
       ></i>
+
+      <Show when={store.config.navidrome}>
+        <i
+          aria-label={t("nav_navidrome")}
+          class={[
+            "ri-server-" + (store.nav.active === "navidrome" ? "fill" : "line"),
+            { on: store.nav.active === "navidrome" },
+          ]}
+          onClick={() => {
+            if (store.nav.active === "navidrome") {
+              store.nav.navidrome.ref?.scrollIntoView({ behavior: "smooth" });
+            } else {
+              openSubView("navidrome");
+            }
+          }}
+        ></i>
+      </Show>
 
       <i
         aria-label={t("nav_list")}

@@ -69,9 +69,8 @@ export async function upsertSharedTracks(
   tracks: SharedTrackInput[],
 ): Promise<string[]> {
   const valid = tracks
-    .filter(
-      (t): t is SharedTrackInput & { id: string; title: string } =>
-        Boolean(t?.id && typeof t.id === "string" && t.title),
+    .filter((t): t is SharedTrackInput & { id: string; title: string } =>
+      Boolean(t?.id && typeof t.id === "string" && t.title),
     )
     .slice(0, MAX_INSERT_BATCH);
 

@@ -30,8 +30,12 @@ const Featured = lazy(() => import("./Featured"));
 export default function () {
   let libraryRef!: HTMLElement;
 
-  const [activeTab, setActiveTab] = createSignal<LibraryTab>(store.config.libraryTab);
-  const [sortMode, setSortMode] = createSignal<LibrarySort>(store.config.librarySort);
+  const [activeTab, setActiveTab] = createSignal<LibraryTab>(
+    store.config.libraryTab,
+  );
+  const [sortMode, setSortMode] = createSignal<LibrarySort>(
+    store.config.librarySort,
+  );
   const [isSearching, setIsSearching] = createSignal(false);
 
   onSettled(() => {
@@ -176,11 +180,19 @@ export default function () {
           <Collections scope="myCollections" sort={sortMode()} />
         </Show>
 
-        <Show when={activeTab() === "subfeed" && store.config.librarySections.subfeed}>
+        <Show
+          when={
+            activeTab() === "subfeed" && store.config.librarySections.subfeed
+          }
+        >
           <SubFeed />
         </Show>
 
-        <Show when={activeTab() === "featured" && store.config.librarySections.featured}>
+        <Show
+          when={
+            activeTab() === "featured" && store.config.librarySections.featured
+          }
+        >
           <Featured />
         </Show>
 

@@ -185,7 +185,11 @@ export async function pullFullLibrary(userId: string): Promise<void> {
   }
 
   await replaceAllTracks(incomingTracks);
-  markTracksConfirmed(Object.keys(incomingTracks).filter((id) => Boolean(remoteTrackMap[id]?.title)));
+  markTracksConfirmed(
+    Object.keys(incomingTracks).filter((id) =>
+      Boolean(remoteTrackMap[id]?.title),
+    ),
+  );
 
   const allRemoteIds = unique([
     ...(snapshot.trackIds || []),
