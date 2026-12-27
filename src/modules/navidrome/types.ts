@@ -37,6 +37,8 @@ export interface NavidromeConfig {
   serverVersion: string;
   serverType: string;
   openSubsonic: boolean;
+  lastTab?: NavidromeEntityTab;
+  lastCodec?: string;
 }
 
 export interface SubsonicSong {

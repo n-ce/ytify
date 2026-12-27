@@ -20,6 +20,8 @@ export const defaultNavidromeConfig = (): NavidromeConfig => ({
   serverVersion: "",
   serverType: "",
   openSubsonic: false,
+  lastTab: "albums",
+  lastCodec: "all",
 });
 
 const [ndVersion, setNdVersion] = createSignal(0);

@@ -393,6 +393,16 @@ export async function sendScrobble(
   ).catch(() => {});
 }
 
+export async function startServerScan(): Promise<{
+  scanning: boolean;
+  count?: number;
+}> {
+  const res = await subsonicRequest<{
+    scanStatus?: { scanning: boolean; count?: number };
+  }>("startScan");
+  return res.scanStatus || { scanning: true };
+}
+
 /* Mappers to ytify's shared TrackItem / YTItem / YTListItem shapes */
 
 export function songToTrackItem(

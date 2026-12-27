@@ -33,6 +33,10 @@ export default function () {
   });
   const [isViewingAuthor, setIsViewingAuthor] = createSignal(false);
   const [isViewingAlbum, setIsViewingAlbum] = createSignal(false);
+  const canDownload = () => {
+    const id = store.actionsMenu?.id;
+    return Boolean(id && !isNavidrome());
+  };
 
   return (
     <dialog
@@ -267,6 +271,35 @@ export default function () {
           <i class="ri-braces-line"></i>
           {t("actions_menu_debug_info")}
         </li>
+
+        <Show when={canDownload()}>
+          <li
+            tabindex="7"
+            onClick={async () => {
+              const item = store.actionsMenu;
+              closeDialog();
+              if (!item?.id) return;
+              const artist = stripTopic(item.author || "");
+              const name = artist
+                ? `${artist} - ${item.title}`
+                : item.title || item.id;
+              setStore((s) => {
+                s.snackbar = `Preparing ${name}...`;
+              });
+              const { downloadCachedOpus } =
+                await import("@modules/audioCache");
+              const ok = await downloadCachedOpus(item.id, name, true);
+              setStore((s) => {
+                s.snackbar = ok
+                  ? `Downloaded ${name}.opus`
+                  : "Download failed";
+              });
+            }}
+          >
+            <i class="ri-export-line"></i>
+            {t("actions_menu_download_audio")}
+          </li>
+        </Show>
 
         <Show when={!isNavidrome()}>
           <li

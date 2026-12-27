@@ -456,6 +456,152 @@ export async function enforceCacheLimit(): Promise<string[]> {
 }
 
 /**
+ * Downloads an Opus audio file using a standard <a download> blob link that
+ * works across Chrome, Firefox, Safari, Edge, and mobile browsers.
+ * Reads from OPFS first; if not cached and `fetchIfMissing` is true, fetches
+ * the highest-quality Opus stream directly without touching `library_cached`.
+ */
+export async function downloadCachedOpus(
+  id: string,
+  filenameBase: string,
+  fetchIfMissing = false,
+): Promise<boolean> {
+  if (!id) return false;
+
+  const triggerDownload = (blob: Blob) => {
+    const safeName =
+      filenameBase
+        .replace(/[<>:"/\\|?*\x00-\x1f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim() || id;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = safeName.toLowerCase().endsWith(".opus")
+      ? safeName
+      : `${safeName}.opus`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  try {
+    const dir = await getOpfsAudioDir();
+    if (dir) {
+      try {
+        const fileHandle = await dir.getFileHandle(`${id}.opus`);
+        const file = await fileHandle.getFile();
+        if (file && file.size > 0) {
+          triggerDownload(file);
+          return true;
+        }
+      } catch {}
+    }
+
+    if (!fetchIfMissing) return false;
+
+    const getStreamData = await import("@modules/getStreamData").then(
+      (m) => m.default,
+    );
+
+    const pickBestAudio = (data: Invidious | Record<string, unknown>) => {
+      if (
+        !data ||
+        !("adaptiveFormats" in data) ||
+        !Array.isArray(data.adaptiveFormats)
+      ) {
+        return undefined;
+      }
+      const audioStreams = data.adaptiveFormats.filter(
+        (s: { type?: string; url?: string }) =>
+          s.type?.startsWith("audio/") && s.url,
+      );
+      if (!audioStreams.length) return undefined;
+
+      let best = audioStreams.find((s: { url: string }) =>
+        s.url.includes("itag=251"),
+      );
+      if (!best) {
+        const opusStreams = audioStreams
+          .filter((s: { type: string }) => s.type.includes("opus"))
+          .sort(
+            (a: { bitrate?: string }, b: { bitrate?: string }) =>
+              parseInt(b.bitrate || "0", 10) - parseInt(a.bitrate || "0", 10),
+          );
+        if (opusStreams.length) best = opusStreams[0];
+      }
+      if (!best) {
+        best = audioStreams.sort(
+          (a: { bitrate?: string }, b: { bitrate?: string }) =>
+            parseInt(b.bitrate || "0", 10) - parseInt(a.bitrate || "0", 10),
+        )[0];
+      }
+      return best;
+    };
+
+    const fetchWithFallback = async (rawUrl: string, proxy?: string) => {
+      const candidates: string[] = [];
+      let origin = "";
+      try {
+        origin = new URL(rawUrl).origin;
+      } catch {}
+
+      const proxied =
+        proxy && origin && !rawUrl.includes("&fallback")
+          ? rawUrl.replace(origin, proxy)
+          : "";
+
+      // Try proxy first (matches Topic/player path), then direct URL.
+      if (proxied && proxied !== rawUrl) candidates.push(proxied);
+      candidates.push(rawUrl);
+
+      for (const candidate of candidates) {
+        try {
+          const res = await fetch(candidate);
+          if (res.ok) {
+            const blob = await res.blob();
+            if (blob && blob.size > 0) return blob;
+          }
+        } catch {}
+      }
+      return null;
+    };
+
+    // Stage 1: try cached/initial stream data (proxy + direct).
+    const excludeOrigins: string[] = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) streamCache.remove(id);
+      const data = (await getStreamData(
+        id,
+        undefined,
+        excludeOrigins.length ? excludeOrigins : undefined,
+      )) as Invidious & { proxy?: string };
+      const bestStream = pickBestAudio(data);
+      const activeProxy = data?.proxy || store.player.proxy;
+
+      if (bestStream?.url) {
+        const blob = await fetchWithFallback(bestStream.url, activeProxy);
+        if (blob) {
+          triggerDownload(blob);
+          return true;
+        }
+      }
+
+      if (activeProxy && !excludeOrigins.includes(activeProxy)) {
+        excludeOrigins.push(activeProxy);
+      } else {
+        break;
+      }
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Deletes a cached Opus track and its thumbnail from OPFS.
  */
 export async function deleteCachedOpus(id: string): Promise<boolean> {

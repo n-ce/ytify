@@ -191,7 +191,7 @@ export default function App() {
     void (async () => {
       await import("@modules/start.ts").then((mod) => mod.default());
 
-      if (params.has("s")) {
+      if (params.has("s") || params.has("nd")) {
         setStore((s) => {
           s.nav.player.state = true;
         });

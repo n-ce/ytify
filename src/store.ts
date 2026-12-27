@@ -379,6 +379,7 @@ if (typeof window !== "undefined") {
 type Params =
   | "q"
   | "s"
+  | "nd"
   | "f"
   | "collection"
   | "playlist"
@@ -404,10 +405,14 @@ export function updateParam(param: Params, value?: string) {
       params.delete("q");
       params.delete("f");
       params.delete("library");
+      params.delete("navidrome");
     }
+    if (param === "s") params.delete("nd");
+    if (param === "nd") params.delete("s");
     if (param === "q" || param === "f") {
       listParams.forEach((p) => params.delete(p));
       params.delete("library");
+      params.delete("navidrome");
     }
     params.set(param, value);
   } else params.delete(param);

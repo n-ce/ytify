@@ -8,7 +8,7 @@ import {
   normalizeServerUrl,
   saveNavidromeConfig,
 } from "@modules/navidrome/config";
-import { pingServer } from "@modules/navidrome/client";
+import { pingServer, startServerScan } from "@modules/navidrome/client";
 import {
   clearNavidromeIndex,
   syncNavidromeIndex,
@@ -138,6 +138,23 @@ export default function NavidromeSettings() {
     }
   }
 
+  async function handleRescanServer() {
+    try {
+      const scan = await startServerScan();
+      setStatus({
+        kind: "ok",
+        msg: scan.scanning
+          ? `Server scan started${scan.count ? ` (${scan.count} items)` : ""}`
+          : "Server scan completed",
+      });
+    } catch (err) {
+      setStatus({
+        kind: "err",
+        msg: err instanceof Error ? err.message : "Scan failed",
+      });
+    }
+  }
+
   async function handleDisconnect() {
     clearNavidromeConfig();
     await clearNavidromeIndex();
@@ -219,6 +236,11 @@ export default function NavidromeSettings() {
               }
             ></i>
             {indexing() ? t("nd_syncing_index") : t("nd_rebuild_index")}
+          </button>
+
+          <button type="button" onClick={handleRescanServer}>
+            <i class="ri-refresh-line"></i>
+            {t("nd_rescan_server")}
           </button>
 
           <button type="button" onClick={handleDisconnect}>

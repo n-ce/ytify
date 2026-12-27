@@ -18,6 +18,7 @@ The journey began with a frustration. As a regular user of NewPipe in 2021, I re
 - Queue Management with Author Grouping
 - Collection Sharing through shareable links
 - OPFS audio caching support for offline use
+- Optional **Navidrome / OpenSubsonic** plugin (lazy-loaded) with format/codec filtering (`OPUS`, `FLAC`, `MP3`, `AAC`, `WAV`, `OGG`, `Hi-Res`), embedded synced lyrics, scrobbling, and unified queue playback
 - Sponsor Block support for when listening to videos
 - Dynamic Theming taken from album art
 - Cloud Sync across devices

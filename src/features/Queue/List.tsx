@@ -28,7 +28,11 @@ export default function (props: { removeMode: boolean }) {
             author={item.author}
             duration={item.duration}
             authorId={item.authorId}
-            type="video"
+            img={item.img}
+            albumId={item.albumId}
+            albumTitle={item.albumTitle}
+            audioMeta={item.audioMeta}
+            type={item.id.startsWith("nd:") ? "song" : "video"}
             draggable={true}
             removeMode={props.removeMode}
             context={item.context}

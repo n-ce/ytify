@@ -25,7 +25,7 @@ import {
   filterAndSortArtists,
   filterAndSortTracks,
 } from "../src/modules/navidrome/indexDb";
-import { generateImageUrl } from "../src/utils";
+import { generateImageUrl, hostResolver } from "../src/utils";
 import type {
   IndexedNavidromeAlbum,
   IndexedNavidromeArtist,
@@ -157,6 +157,15 @@ describe("navidrome codecs & image passthrough", () => {
     const direct = "http://localhost:4533/rest/getCoverArt.view?id=a1&size=360";
     expect(generateImageUrl(direct, "mq", true)).toBe(direct);
     expect(generateImageUrl("dQw4w9WgXcQ", "mq", false)).toContain("wsrv.nl");
+  });
+
+  test("hostResolver maps nd: tracks to ?nd= instead of ?s=nd:", () => {
+    expect(hostResolver("/watch?v=nd:abc123", "http://localhost:3000")).toBe(
+      "http://localhost:3000?nd=abc123",
+    );
+    expect(hostResolver("/watch?v=dQw4w9WgXcQ", "http://localhost:3000")).toBe(
+      "http://localhost:3000?s=dQw4w9WgXcQ",
+    );
   });
 });
 

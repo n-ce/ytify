@@ -41,9 +41,11 @@ export const hostResolver = (
   return (
     host +
     (isInternal
-      ? url.startsWith("/watch")
-        ? "?s" + url.slice(8)
-        : "?" + pathModifier(url)
+      ? url.startsWith("/watch?v=nd:")
+        ? "?nd=" + url.slice(12)
+        : url.startsWith("/watch")
+          ? "?s" + url.slice(8)
+          : "?" + pathModifier(url)
       : url)
   );
 };

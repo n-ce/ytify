@@ -20,6 +20,7 @@ import {
   isNavidromeConfigured,
   loadNavidromeConfig,
   makeNdGenreId,
+  saveNavidromeConfig,
 } from "@modules/navidrome/config";
 import {
   albumToListItem,
@@ -60,8 +61,31 @@ export default function NavidromeView() {
   let searchInputRef!: HTMLInputElement;
   let sentinelRef!: HTMLDivElement;
 
-  const [tab, setTab] = createSignal<NavidromeEntityTab>("albums");
-  const [codec, setCodec] = createSignal<string>("all");
+  const initialCfg = loadNavidromeConfig();
+  const VALID_TABS: NavidromeEntityTab[] = [
+    "albums",
+    "audio",
+    "artists",
+    "playlists",
+    "genres",
+    "starred",
+    "history",
+  ];
+  const initialTab: NavidromeEntityTab =
+    initialCfg.lastTab && VALID_TABS.includes(initialCfg.lastTab)
+      ? initialCfg.lastTab
+      : "albums";
+
+  const [tab, setTab] = createSignal<NavidromeEntityTab>(initialTab);
+  const [codec, setCodec] = createSignal<string>(initialCfg.lastCodec || "all");
+
+  function persistSelection(patch: {
+    lastTab?: NavidromeEntityTab;
+    lastCodec?: string;
+  }) {
+    const cur = loadNavidromeConfig();
+    saveNavidromeConfig({ ...cur, ...patch });
+  }
   const [query, setQuery] = createSignal("");
   const [albumSort, setAlbumSort] = createSignal<NavidromeAlbumSort>("recent");
   const [audioSort, setAudioSort] = createSignal<NavidromeAudioSort>("recent");
@@ -436,6 +460,7 @@ export default function NavidromeView() {
             value={tab()}
             onSelect={(next) => {
               setTab(next);
+              persistSelection({ lastTab: next });
               if (next === "artists") setOrder("asc");
               else if (next === "albums" || next === "audio") setOrder("desc");
             }}
@@ -512,7 +537,10 @@ export default function NavidromeView() {
               role="radio"
               aria-checked={codec() === "all" ? "true" : "false"}
               class={["nd-codec-chip", { active: codec() === "all" }]}
-              onClick={() => setCodec("all")}
+              onClick={() => {
+                setCodec("all");
+                persistSelection({ lastCodec: "all" });
+              }}
             >
               <span>{t("nd_filter_all")}</span>
               <Show when={codecInfo().total > 0}>
@@ -533,7 +561,10 @@ export default function NavidromeView() {
                       empty: facet.count === 0 && codecInfo().total > 0,
                     },
                   ]}
-                  onClick={() => setCodec(facet.key)}
+                  onClick={() => {
+                    setCodec(facet.key);
+                    persistSelection({ lastCodec: facet.key });
+                  }}
                 >
                   <span>{facet.label}</span>
                   <Show when={facet.count > 0}>
@@ -549,7 +580,10 @@ export default function NavidromeView() {
                 role="radio"
                 aria-checked={codec() === "hires" ? "true" : "false"}
                 class={["nd-codec-chip hires", { active: codec() === "hires" }]}
-                onClick={() => setCodec("hires")}
+                onClick={() => {
+                  setCodec("hires");
+                  persistSelection({ lastCodec: "hires" });
+                }}
               >
                 <span>{t("nd_filter_hires")}</span>
                 <small>{codecInfo().hiResCount}</small>

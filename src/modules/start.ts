@@ -85,30 +85,39 @@ export default async function () {
     void getSearchResults(true, q, f);
   }
 
-  const isPWA = idFromURL(params.get("url") || params.get("text"));
-  const id = params.get("s") || isPWA;
-
-  if (id) {
-    if (isPWA && shareAction === "watch") {
+  const ndParam = params.get("nd");
+  if (ndParam && store.config.navidrome) {
+    if (params.size === 1)
       setStore((s) => {
-        s.player.stream.id = id;
-        s.player.isWatching = true;
+        s.nav.player.state = true;
       });
-    } else {
-      if (params.size === 1)
+    await player(`nd:${ndParam}`);
+  } else {
+    const isPWA = idFromURL(params.get("url") || params.get("text"));
+    const id = params.get("s") || isPWA;
+
+    if (id) {
+      if (isPWA && shareAction === "watch") {
         setStore((s) => {
-          s.nav.player.state = true;
+          s.player.stream.id = id;
+          s.player.isWatching = true;
         });
-      await player(id);
-      const tParam = params.get("t");
-      const resumeAt = tParam ? Number(tParam) : getSavedProgress(id);
-      if (resumeAt && resumeAt > 0) {
-        store.player.audio.currentTime = resumeAt;
-        setStore((s) => {
-          s.player.currentTime = resumeAt;
-          s.player.saveProgress = true;
-        });
-        if (!tParam) updateParam("t", String(resumeAt));
+      } else {
+        if (params.size === 1)
+          setStore((s) => {
+            s.nav.player.state = true;
+          });
+        await player(id);
+        const tParam = params.get("t");
+        const resumeAt = tParam ? Number(tParam) : getSavedProgress(id);
+        if (resumeAt && resumeAt > 0) {
+          store.player.audio.currentTime = resumeAt;
+          setStore((s) => {
+            s.player.currentTime = resumeAt;
+            s.player.saveProgress = true;
+          });
+          if (!tParam) updateParam("t", String(resumeAt));
+        }
       }
     }
   }

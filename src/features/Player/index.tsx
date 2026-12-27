@@ -60,9 +60,14 @@ export default function () {
     }),
     ({ saveProgress, id }) => {
       if (saveProgress && id) {
-        updateParam("s", id);
-      } else if (!saveProgress && params.has("s")) {
-        updateParam("s");
+        if (id.startsWith("nd:")) {
+          updateParam("nd", id.slice(3));
+        } else {
+          updateParam("s", id);
+        }
+      } else if (!saveProgress) {
+        if (params.has("s")) updateParam("s");
+        if (params.has("nd")) updateParam("nd");
       }
     },
   );
@@ -70,6 +75,7 @@ export default function () {
   onCleanup(() => {
     if (!store.player.saveProgress) {
       updateParam("s");
+      updateParam("nd");
     }
   });
 
