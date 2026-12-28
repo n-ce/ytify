@@ -1,7 +1,8 @@
 import { Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { store, setStore, openSubView, t, getList } from "@stores";
+import { store, setStore, setConfig, openSubView, t, getList } from "@stores";
 import { fetchCollection } from "@modules/library";
+import { stripTopic } from "@utils";
 
 interface HeaderNavProps {
   title?: JSX.Element;
@@ -40,6 +41,24 @@ export default function HeaderNav(props: HeaderNavProps) {
       <div class="header-title">{props.title}</div>
 
       <nav class="header-nav">
+        <Show when={store.player.stream.id}>
+          <button
+            type="button"
+            class="header-now-playing"
+            onClick={() => setConfig("playerCompact", false)}
+            title={`${store.player.stream.title}${store.player.stream.author ? ` — ${stripTopic(store.player.stream.author)}` : ""}`}
+          >
+            <span class="header-now-playing-title">
+              {store.player.stream.title}
+            </span>
+            <Show when={store.player.stream.author}>
+              <span class="header-now-playing-author">
+                {stripTopic(store.player.stream.author)}
+              </span>
+            </Show>
+          </button>
+        </Show>
+
         <span
           class={["header-nav-item", { active: store.nav.active === "queue" }]}
           onClick={() => handleNavClick("queue")}

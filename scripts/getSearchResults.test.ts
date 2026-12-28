@@ -292,6 +292,7 @@ describe("getSearchResults (Invidious)", () => {
     expect(songs.every((s) => s.type === "song")).toBe(true);
     expect((songs[0] as YTItem).author).toBe("This Will Destroy You - Topic");
     expect((songs[0] as YTItem).subtext).toBeUndefined();
+    expect((songs[1] as YTItem).author).toBe("Artist - Topic");
     expect((songs[2] as YTItem).author).toBe("twdy - Topic");
   });
 

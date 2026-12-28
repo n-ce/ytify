@@ -45,6 +45,12 @@ export default function App() {
       ? window.matchMedia("(orientation: portrait)").matches
       : false,
   );
+  const [isNarrowLandscape, setIsNarrowLandscape] = createSignal(
+    typeof window !== "undefined"
+      ? window.matchMedia("(orientation: landscape) and (max-width: 900px)")
+          .matches
+      : false,
+  );
 
   let mainRef!: HTMLElement;
   let leftPanelRef!: HTMLDivElement;
@@ -56,9 +62,22 @@ export default function App() {
     }
 
     const mql = window.matchMedia("(orientation: portrait)");
-    const updateOrientation = (e: MediaQueryListEvent) =>
+    const narrowMql = window.matchMedia(
+      "(orientation: landscape) and (max-width: 900px)",
+    );
+    const updateOrientation = (e: MediaQueryListEvent) => {
       setIsPortrait(e.matches);
+      if (e.matches) {
+        requestAnimationFrame(() => {
+          const target = store.nav.player.state ? leftPanelRef : rightPanelRef;
+          target?.scrollIntoView({ behavior: "instant" });
+        });
+      }
+    };
+    const updateNarrowLandscape = (e: MediaQueryListEvent) =>
+      setIsNarrowLandscape(e.matches);
     mql.addEventListener("change", updateOrientation);
+    narrowMql.addEventListener("change", updateNarrowLandscape);
 
     let scrollTimeout: number;
     const checkScrollCompletion = () => {
@@ -211,6 +230,7 @@ export default function App() {
 
     return () => {
       mql.removeEventListener("change", updateOrientation);
+      narrowMql.removeEventListener("change", updateNarrowLandscape);
       clearTimeout(scrollTimeout);
       mainRef?.removeEventListener("scroll", onScroll);
       mainRef?.removeEventListener("scrollend", checkScrollCompletion);
@@ -224,6 +244,9 @@ export default function App() {
         ref={mainRef}
         class={{
           "player-closed": isPortrait() && !store.nav.player.state,
+          "player-compact":
+            !isPortrait() &&
+            (store.config.playerCompact || isNarrowLandscape()),
         }}
       >
         <div class="left-panel" ref={leftPanelRef}>

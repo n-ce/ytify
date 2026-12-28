@@ -85,6 +85,7 @@ const createDefaultConfig = () => ({
   saveRecentSearches: true,
   loadImage: true,
   playerBackground: "none" as PlayerBackground,
+  playerCompact: false,
   panelRatio: "2:5" as PanelRatio,
   roundness: "0.4rem",
   theme: "auto" as "auto" | "light" | "dark",

@@ -698,9 +698,17 @@ createRoot(() => {
     ) {
       const { ref } = store.nav.player;
       if (ref) {
-        const diff = ref.offsetHeight - ref.offsetWidth;
-        const shift = Math.floor((seconds / fullDuration) * diff);
-        cssVar("--player-bp", `-${shift}px 0`);
+        const { offsetHeight, offsetWidth } = ref;
+        const progress = seconds / fullDuration;
+        if (offsetWidth > offsetHeight) {
+          const shift = Math.floor((offsetWidth - offsetHeight) * progress);
+          cssVar("--player-bs", "100% auto");
+          cssVar("--player-bp", `0 -${shift}px`);
+        } else {
+          const shift = Math.floor((offsetHeight - offsetWidth) * progress);
+          cssVar("--player-bs", "auto 100%");
+          cssVar("--player-bp", `-${shift}px 0`);
+        }
       }
     }
 

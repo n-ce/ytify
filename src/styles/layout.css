@@ -173,6 +173,10 @@ section > header {
   flex-wrap: nowrap;
 }
 
+.header-now-playing {
+  display: none;
+}
+
 .header-nav-item {
   font-size: var(--font-size-2);
   font-weight: var(--font-weight-5);
@@ -351,6 +355,204 @@ main {
       flex: 1 1 100% !important;
       width: 100% !important;
       max-width: 100% !important;
+    }
+  }
+
+  /* Lyrics & Video dominate the full width; the right panel is hidden. */
+  main:has(#playerSection .lyrics),
+  main:has(#playerSection .watcher) {
+    > .left-panel {
+      flex: 1 1 100% !important;
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+
+    > .right-panel {
+      display: none !important;
+    }
+
+    .player-compact-toggle {
+      display: none !important;
+    }
+  }
+
+  /* Compact vertical player side-rail (manual toggle or narrow landscape). */
+  main.player-compact:not(:has(#playerSection .lyrics)):not(
+      :has(#playerSection .watcher)
+    ) {
+    > .left-panel {
+      flex: 0 0 68px;
+      width: 68px;
+      max-width: 68px;
+      border-right: var(--border);
+    }
+
+    > .right-panel {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .header-now-playing {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-width: 0;
+      flex: 0 1 260px;
+      padding: 0 var(--size-2) 0 0;
+      margin-right: var(--size-1);
+      background: none;
+      border: none;
+      border-right: var(--border);
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+
+      .header-now-playing-title,
+      .header-now-playing-author {
+        width: 100%;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .header-now-playing-title {
+        font-size: var(--font-size-1);
+        font-weight: var(--font-weight-6);
+        line-height: 1.2;
+      }
+
+      .header-now-playing-author {
+        font-size: var(--font-size-0);
+        opacity: 0.7;
+        line-height: 1.2;
+      }
+    }
+
+    #playerSection {
+      padding: var(--size-2) var(--size-1);
+      cursor: pointer;
+
+      > header.topShelf {
+        flex-direction: column;
+        align-items: center;
+        padding: 0;
+
+        > p,
+        .player-compact-toggle {
+          display: none;
+        }
+
+        .topShelf-actions {
+          display: contents;
+        }
+
+        #moreBtn {
+          position: absolute;
+          bottom: calc(var(--size-2) + 88px + var(--size-1) * 2);
+          left: 50%;
+          transform: translateX(-50%);
+          width: 44px;
+          height: 36px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: var(--font-size-3);
+          margin: 0;
+          padding: 0;
+          z-index: 4;
+          cursor: pointer;
+        }
+      }
+
+      article {
+        justify-content: flex-start;
+        align-items: center;
+        gap: var(--size-2);
+        overflow-y: auto;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
+
+        img {
+          width: 48px;
+          height: 48px;
+          aspect-ratio: 1;
+          object-fit: cover;
+          flex: 0 0 auto;
+        }
+      }
+
+      .mediaDetails,
+      .slider {
+        display: none;
+      }
+
+      .mainShelf,
+      .bottomShelf {
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--size-1);
+        margin: 0;
+        width: 100%;
+
+        button,
+        i {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          font-size: var(--font-size-3) !important;
+          padding: 0;
+          margin: 0 auto;
+          line-height: 1;
+          cursor: pointer;
+        }
+
+        #playButton {
+          transform: scale(1.25);
+        }
+
+        select {
+          width: 44px;
+          height: 44px;
+          aspect-ratio: 1;
+          padding: 0;
+          margin: 0 auto;
+          text-align: center;
+          text-align-last: center;
+          font-size: var(--font-size-0);
+          border-radius: var(--roundness);
+          cursor: pointer;
+        }
+      }
+
+      .bottomShelf {
+        flex: 1 0 auto;
+        justify-content: flex-start;
+
+        /* Reserve vertical slot directly above #playSpeed for #moreBtn */
+        &::after {
+          content: "";
+          order: 9;
+          height: 36px;
+          margin-top: auto;
+          flex-shrink: 0;
+        }
+
+        #playSpeed {
+          order: 10;
+          padding-top: 0;
+        }
+
+        #volumeChanger {
+          order: 11;
+        }
+      }
     }
   }
 

@@ -671,10 +671,7 @@ export const streamCache = {
       if (entry !== null) lsRemove(key);
       return null;
     }
-    if (
-      typeof entry.expiresAt !== "number" ||
-      entry.expiresAt <= Date.now()
-    ) {
+    if (typeof entry.expiresAt !== "number" || entry.expiresAt <= Date.now()) {
       lsRemove(key);
       return null;
     }

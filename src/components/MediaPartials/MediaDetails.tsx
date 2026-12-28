@@ -1,5 +1,5 @@
 import { store, setStore, getList } from "@stores";
-import { hostResolver, isTopicAuthor, stripTopic } from "@utils";
+import { isTopicAuthor, stripTopic } from "@utils";
 
 export default function () {
   const isNavidrome = () => store.player.stream.id.startsWith("nd:");
@@ -8,19 +8,12 @@ export default function () {
     <div class="mediaDetails">
       <a
         id="title"
-        href={
-          isNavidrome()
-            ? undefined
-            : hostResolver(`/watch?v=${store.player.stream.id}`)
-        }
-        target={isNavidrome() ? undefined : "_blank"}
         onClick={(e) => {
-          if (isNavidrome()) {
-            e.preventDefault();
-            if (store.player.stream.albumId) {
-              void getList(store.player.stream.albumId, "album");
-            }
-          }
+          e.preventDefault();
+          if (!store.player.stream.id) return;
+          setStore((s) => {
+            s.actionsMenu = store.player.stream;
+          });
         }}
       >
         {store.player.status || store.player.stream.title}

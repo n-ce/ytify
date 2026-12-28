@@ -1,7 +1,7 @@
 /*
 * Auto-generated RemixIcon subset
-* Total icons: 72
-* Generated at: 2026-12-27T15:33:02.929Z
+* Total icons: 75
+* Generated at: 2026-12-28T10:51:32.756Z
 */
 
 @font-face {
@@ -28,6 +28,14 @@
 
 .ri-archive-stack-line:before {
   content: "\f427";
+}
+
+.ri-arrow-left-s-line:before {
+  content: "\ea64";
+}
+
+.ri-arrow-right-s-line:before {
+  content: "\ea6e";
 }
 
 .ri-braces-line:before {
@@ -128,6 +136,10 @@
 
 .ri-indeterminate-circle-line:before {
   content: "\ee57";
+}
+
+.ri-information-line:before {
+  content: "\ee59";
 }
 
 .ri-link:before {

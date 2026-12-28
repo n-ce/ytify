@@ -42,6 +42,7 @@
   --roundness: 0.3rem;
   --player-bg: none;
   --player-bp: 0 0;
+  --player-bs: auto 100%;
   --panelRatioLeft: 2;
   --panelRatioRight: 5;
   --gap: var(--size-fluid-2);

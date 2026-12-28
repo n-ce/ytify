@@ -99,16 +99,10 @@
 
   .searchFilters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--size-2);
     margin-bottom: var(--size-4);
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
 
     .filterChip {
       flex: 0 0 auto;

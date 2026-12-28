@@ -1,4 +1,4 @@
-import { createSignal, For, createEffect, Show } from "solid-js";
+import { createSignal, For, createEffect, onCleanup, Show } from "solid-js";
 import { generateImageUrl } from "@utils";
 import { store, setStore, setConfig, playNext, t } from "@stores";
 import { proxyHandler } from "@modules/playback";
@@ -8,6 +8,8 @@ type CaptionTrack = {
   label: string;
   language_code: string;
 };
+
+type FitMode = "contain" | "cover";
 
 function resolveCaptionUrl(rawUrl: string, proxy: string): string | null {
   if (!rawUrl) return null;
@@ -23,6 +25,9 @@ export default function () {
   });
   const [selectedUrl, setSelectedUrl] = createSignal("");
   const [selectedCaption, setSelectedCaption] = createSignal("");
+  const [fitMode, setFitMode] = createSignal<FitMode>("contain");
+  const [isFullscreen, setIsFullscreen] = createSignal(false);
+  let watcher!: HTMLDivElement;
   let video!: HTMLVideoElement;
 
   const qualityLabel = () =>
@@ -32,18 +37,58 @@ export default function () {
     ] ||
     "360p";
 
-  function syncTextTracks(lang: string) {
-    if (!video?.textTracks) return;
-    for (let i = 0; i < video.textTracks.length; i++) {
-      const track = video.textTracks[i];
-      track.mode = lang && track.language === lang ? "showing" : "disabled";
-    }
+  function syncTextTracks(captionUrl: string) {
+    if (!video) return;
+    const trackEls = video.querySelectorAll("track");
+    trackEls.forEach((el) => {
+      const matches = Boolean(
+        captionUrl && el.getAttribute("src") === captionUrl,
+      );
+      el.track.mode = matches ? "showing" : "disabled";
+    });
   }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement === watcher) {
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (watcher?.requestFullscreen) {
+      watcher.requestFullscreen().catch(() => {});
+      return;
+    }
+    const webkitVideo = video as HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+    };
+    webkitVideo?.webkitEnterFullscreen?.();
+  }
+
+  const onFullscreenChange = () => {
+    setIsFullscreen(document.fullscreenElement === watcher);
+  };
+
+  const onVisibilityChange = () => {
+    if (document.hidden || !video || !store.player.isWatching) return;
+    const audio = store.player.audio;
+    if (Math.abs(video.currentTime - audio.currentTime) > 0.25) {
+      video.currentTime = audio.currentTime;
+    }
+    if (!audio.paused && video.paused) {
+      video.play().catch(() => {});
+    }
+  };
+
+  document.addEventListener("fullscreenchange", onFullscreenChange);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  onCleanup(() => {
+    document.removeEventListener("fullscreenchange", onFullscreenChange);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  });
 
   createEffect(
     () => selectedCaption(),
-    (lang) => {
-      syncTextTracks(lang);
+    (captionUrl) => {
+      syncTextTracks(captionUrl);
     },
   );
 
@@ -95,28 +140,29 @@ export default function () {
               .filter((f) => f.type?.startsWith("video") && f.url)
               .map((f) => [f.resolution || f.quality || "auto", f.url]);
 
-        const proxy = store.player.proxy || "";
+        const proxy = raw?.proxy || store.player.proxy || "";
         const rawCaptions = Array.isArray(raw?.captions) ? raw.captions : [];
         const captions: CaptionTrack[] = rawCaptions
           .map((c) => {
             const url = resolveCaptionUrl(c.url, proxy);
             if (!url) return null;
+            const code =
+              c.language_code ||
+              (c as { languageCode?: string }).languageCode ||
+              "";
             return {
               url,
-              label: c.label || c.language_code || "Subtitles",
-              language_code: c.language_code || "",
+              label: c.label || code || "Subtitles",
+              language_code: code,
             };
           })
           .filter((c): c is CaptionTrack => c !== null);
 
         setData({ video: fallbackFormats, captions });
 
-        // Reset active subtitle if the new video doesn't carry the chosen language.
-        const currentLang = selectedCaption();
-        if (
-          currentLang &&
-          !captions.some((c) => c.language_code === currentLang)
-        ) {
+        // Reset active subtitle if the new video doesn't carry the chosen track.
+        const currentCaption = selectedCaption();
+        if (currentCaption && !captions.some((c) => c.url === currentCaption)) {
           setSelectedCaption("");
         }
 
@@ -148,6 +194,9 @@ export default function () {
   );
 
   function close() {
+    if (document.fullscreenElement === watcher) {
+      document.exitFullscreen().catch(() => {});
+    }
     video.pause();
     setStore((s) => {
       s.player.status = "";
@@ -156,9 +205,10 @@ export default function () {
   }
 
   return (
-    <div class="watcher">
+    <div class="watcher" ref={watcher}>
       <video
         ref={video}
+        data-fit={fitMode()}
         controls
         preload="auto"
         crossorigin="anonymous"
@@ -171,6 +221,8 @@ export default function () {
           if (audio.paused) audio.play().catch(() => {});
         }}
         onPause={() => {
+          // Keep audio playing when the browser suspends video in a hidden tab.
+          if (document.hidden) return;
           const audio = store.player.audio;
           if (store.player.isWatching) audio.pause();
           if (Math.abs(audio.currentTime - video.currentTime) > 0.15) {
@@ -268,7 +320,10 @@ export default function () {
                 src={v.url}
                 srclang={v.language_code}
                 label={v.label}
-                default={selectedCaption() === v.language_code}
+                default={selectedCaption() === v.url}
+                onError={() => {
+                  console.warn("Caption track failed to load:", v.label, v.url);
+                }}
               />
             )}
           </For>
@@ -307,10 +362,26 @@ export default function () {
           >
             <option value="">CC Off</option>
             <For each={data().captions}>
-              {(c) => <option value={c.language_code}>{c.label}</option>}
+              {(c) => <option value={c.url}>{c.label}</option>}
             </For>
           </select>
         </Show>
+
+        <button
+          aria-label={fitMode() === "cover" ? "Fit video" : "Fill video"}
+          onClick={() =>
+            setFitMode((m) => (m === "cover" ? "contain" : "cover"))
+          }
+        >
+          {fitMode() === "cover" ? "Fit" : "Fill"}
+        </button>
+
+        <button
+          aria-label={isFullscreen() ? "Exit fullscreen" : "Fullscreen"}
+          onClick={toggleFullscreen}
+        >
+          {isFullscreen() ? "Exit" : "Full"}
+        </button>
       </div>
     </div>
   );

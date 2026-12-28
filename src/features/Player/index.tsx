@@ -9,7 +9,7 @@ import {
 } from "solid-js";
 import "./Player.css";
 import { MediaDetails } from "@components/MediaPartials";
-import { store, params, setStore, t, updateParam } from "@stores";
+import { store, params, setStore, setConfig, t, updateParam } from "@stores";
 import { type PlayerBackground } from "@config";
 import { cssVar } from "@modules/theme";
 
@@ -25,30 +25,43 @@ export default function () {
   let headerRef!: HTMLElement;
   const [showLyrics, setShowLyrics] = createSignal(false);
 
-  function updateStaticBackgroundPosition() {
+  function updateBackgroundGeometry(progress: number) {
     if (!playerSection) return;
     const { offsetHeight, offsetWidth } = playerSection;
     if (offsetHeight === 0) {
-      requestAnimationFrame(updateStaticBackgroundPosition);
+      requestAnimationFrame(() => updateBackgroundGeometry(progress));
       return;
     }
-    const diff = offsetHeight - offsetWidth;
-    const shift = Math.floor(diff / 2);
-    cssVar("--player-bp", `-${shift}px 0`);
+    if (offsetWidth > offsetHeight) {
+      const shift = Math.floor((offsetWidth - offsetHeight) * progress);
+      cssVar("--player-bs", "100% auto");
+      cssVar("--player-bp", `0 -${shift}px`);
+    } else {
+      const shift = Math.floor((offsetHeight - offsetWidth) * progress);
+      cssVar("--player-bs", "auto 100%");
+      cssVar("--player-bp", `-${shift}px 0`);
+    }
   }
 
   onSettled(() => {
     setStore((s) => {
       s.nav.player.ref = playerSection;
     });
-    const updateStatic = () => {
+    const updateBg = () => {
       const current = background();
-      if (current !== "none" && !current.endsWith("-motion")) {
-        updateStaticBackgroundPosition();
+      if (current === "none") return;
+      if (current.endsWith("-motion")) {
+        const progress =
+          store.player.fullDuration > 0
+            ? store.player.currentTime / store.player.fullDuration
+            : 0;
+        updateBackgroundGeometry(progress);
+      } else {
+        updateBackgroundGeometry(0.5);
       }
     };
-    updateStatic();
-    const ro = new ResizeObserver(updateStatic);
+    updateBg();
+    const ro = new ResizeObserver(updateBg);
     ro.observe(playerSection);
     return () => ro.disconnect();
   });
@@ -94,9 +107,9 @@ export default function () {
       if (current === "none") return;
       cssVar("--player-bg", `url(${artwork})`);
       if (!current.endsWith("-motion")) {
-        updateStaticBackgroundPosition();
+        updateBackgroundGeometry(0.5);
       } else {
-        cssVar("--player-bp", "0 0");
+        updateBackgroundGeometry(0);
       }
     },
   );
@@ -106,11 +119,20 @@ export default function () {
     return id;
   }
 
+  function handleRailClick(e: MouseEvent) {
+    const main = playerSection?.closest("main");
+    if (!main?.classList.contains("player-compact")) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, i, select, a, input")) return;
+    setConfig("playerCompact", false);
+  }
+
   return (
     <section
       id="playerSection"
       class={`bg-${background()}`}
       ref={playerSection}
+      onClick={handleRailClick}
     >
       <Show when={showBg()}>
         <div class="bg-image" />
@@ -129,16 +151,32 @@ export default function () {
           </Show>
         </p>
 
-        <i
-          aria-label={t("player_more")}
-          class="ri-more-2-fill"
-          id="moreBtn"
-          onClick={() =>
-            setStore((s) => {
-              s.actionsMenu = store.player.stream;
-            })
-          }
-        ></i>
+        <div class="topShelf-actions">
+          <i
+            aria-label={t("player_more")}
+            class="ri-more-2-fill"
+            id="moreBtn"
+            onClick={() =>
+              setStore((s) => {
+                s.actionsMenu = store.player.stream;
+              })
+            }
+          />
+          <i
+            aria-label={
+              store.config.playerCompact ? "Expand player" : "Compact player"
+            }
+            class={[
+              "player-compact-toggle",
+              store.config.playerCompact
+                ? "ri-arrow-right-s-line"
+                : "ri-arrow-left-s-line",
+            ]}
+            onClick={() =>
+              setConfig("playerCompact", !store.config.playerCompact)
+            }
+          />
+        </div>
       </header>
 
       <article>

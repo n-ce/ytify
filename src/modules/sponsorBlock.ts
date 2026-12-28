@@ -80,6 +80,14 @@ export function checkSponsorBlock(currentTime: number): void {
     if (currentTime >= start && currentTime < end - 0.25) {
       skippingToEnd = end;
       store.player.audio.currentTime = end;
+      if (store.player.isWatching && !store.player.isMusic) {
+        const video = document.querySelector(
+          ".watcher video",
+        ) as HTMLVideoElement | null;
+        if (video && Math.abs(video.currentTime - end) > 0.25) {
+          video.currentTime = end;
+        }
+      }
       break;
     }
   }

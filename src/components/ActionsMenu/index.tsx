@@ -293,9 +293,7 @@ export default function () {
                 await import("@modules/audioCache");
               const ok = await downloadCachedOpus(item.id, name, true);
               setStore((s) => {
-                s.snackbar = ok
-                  ? `Downloaded ${name}.opus`
-                  : "Download failed";
+                s.snackbar = ok ? `Downloaded ${name}.opus` : "Download failed";
               });
             }}
           >

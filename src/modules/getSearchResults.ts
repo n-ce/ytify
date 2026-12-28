@@ -329,7 +329,10 @@ async function fetchFromInstance(
         if (isTopicAuthor(item.author)) {
           topicSongs.push(song);
         } else if (isZeroSecondsAgo) {
-          zeroAgeSongs.push(song);
+          zeroAgeSongs.push({
+            ...song,
+            author: withTopicSuffix(item.author),
+          });
         } else if (v.authorVerified && !v.description) {
           officialArtTracks.push({
             ...song,
