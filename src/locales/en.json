@@ -224,6 +224,7 @@
   "guide_shortcut_mute": "Mute / Unmute",
   "guide_shortcut_focus_search": "Focus search bar",
   "settings_navidrome_plugin": "Navidrome (Self-Hosted)",
+  "settings_invidious_instance": "Custom Invidious Instance",
   "nd_server_url": "Server URL",
   "nd_username": "Username",
   "nd_password": "Password",

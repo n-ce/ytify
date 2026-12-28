@@ -84,6 +84,25 @@ export function normalizeServerUrl(raw: string): string {
   return withScheme.replace(/\/+$/, "");
 }
 
+export function isMixedContentLocalHttp(url: string): boolean {
+  if (typeof location === "undefined" || location.protocol !== "https:") {
+    return false;
+  }
+  try {
+    const parsed = new URL(normalizeServerUrl(url));
+    if (parsed.protocol !== "http:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host !== "localhost" &&
+      host !== "127.0.0.1" &&
+      host !== "::1" &&
+      host !== "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function generateSalt(length = 12): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
   if (typeof crypto !== "undefined" && crypto.getRandomValues) {

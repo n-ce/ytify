@@ -1,6 +1,13 @@
 import { proxyHandler } from "@modules/playback";
 import { store } from "@stores";
-import { generateImageUrl, lsGetJSON, lsSetJSON } from "@utils";
+import {
+  extractUrlExpiry,
+  generateImageUrl,
+  hasLS,
+  lsGetJSON,
+  lsRemove,
+  lsSetJSON,
+} from "@utils";
 
 const OPFS_DIR = "opus_cache";
 const CACHED_STORAGE_KEY = "library_cached";
@@ -635,34 +642,62 @@ export async function clearOpusCache(): Promise<void> {
   }
 }
 
+const STREAM_CACHE_PREFIX = "streamData_";
+
+interface CachedStreamEntry {
+  data: Invidious;
+  expiresAt: number;
+}
+
+function getStreamExpiry(data: Invidious): number | null {
+  const formats = Array.isArray(data?.adaptiveFormats)
+    ? data.adaptiveFormats.filter((f) => f.type?.startsWith("audio"))
+    : [];
+  let earliest: number | null = null;
+  for (const f of formats) {
+    const exp = extractUrlExpiry(f.url);
+    if (exp !== null && (earliest === null || exp < earliest)) {
+      earliest = exp;
+    }
+  }
+  return earliest;
+}
+
 export const streamCache = {
   get: (id: string): Invidious | null => {
-    try {
-      const data = sessionStorage.getItem(`streamData_${id}`);
-      return data ? JSON.parse(data) : null;
-    } catch (e) {
-      console.error("Failed to parse stream data from cache", e);
+    const key = `${STREAM_CACHE_PREFIX}${id}`;
+    const entry = lsGetJSON<CachedStreamEntry | null>(key, null);
+    if (!entry || typeof entry !== "object" || !("data" in entry)) {
+      if (entry !== null) lsRemove(key);
       return null;
     }
+    if (
+      typeof entry.expiresAt !== "number" ||
+      entry.expiresAt <= Date.now()
+    ) {
+      lsRemove(key);
+      return null;
+    }
+    return entry.data;
   },
   set: (id: string, data: Invidious) => {
-    try {
-      sessionStorage.setItem(`streamData_${id}`, JSON.stringify(data));
-    } catch (e) {
-      console.warn(
-        "Failed to save stream data to cache (possibly storage limit reached)",
-        e,
-      );
-    }
+    const expiresAt = getStreamExpiry(data);
+    if (!expiresAt || expiresAt <= Date.now()) return;
+    lsSetJSON(`${STREAM_CACHE_PREFIX}${id}`, { data, expiresAt });
   },
   remove: (id: string) => {
-    sessionStorage.removeItem(`streamData_${id}`);
+    lsRemove(`${STREAM_CACHE_PREFIX}${id}`);
   },
   clear: () => {
-    Object.keys(sessionStorage).forEach((key) => {
-      if (key.startsWith("streamData_")) {
-        sessionStorage.removeItem(key);
-      }
-    });
+    if (!hasLS()) return;
+    try {
+      Object.keys(localStorage).forEach((key) => {
+        if (key.startsWith(STREAM_CACHE_PREFIX)) {
+          lsRemove(key);
+        }
+      });
+    } catch {
+      // ignore storage errors
+    }
   },
 };

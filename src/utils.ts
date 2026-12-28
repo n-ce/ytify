@@ -173,6 +173,23 @@ export function sortCollection(
   return listToSort;
 }
 
+/**
+ * Extracts the expiration timestamp (in ms) from a media URL's `expire` query
+ * parameter (Unix epoch seconds). Returns null if absent or invalid.
+ */
+export function extractUrlExpiry(url?: string): number | null {
+  if (!url) return null;
+  try {
+    const expire = new URL(url).searchParams.get("expire");
+    if (!expire) return null;
+    const seconds = Number(expire);
+    if (!Number.isFinite(seconds) || seconds <= 0) return null;
+    return seconds * 1000;
+  } catch {
+    return null;
+  }
+}
+
 /* localStorage helpers - safe, guarded boundary for persisted state */
 
 export function hasLS(): boolean {

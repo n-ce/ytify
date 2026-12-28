@@ -25,16 +25,20 @@ export default function () {
   function selectFilter(value: string) {
     if (store.config.searchFilter === value) return;
     store.search.observer.disconnect();
+    const inputEl = document.querySelector<HTMLInputElement>(".superInput");
+    const nextQuery = (inputEl?.value ?? store.search.query).trim();
     setStore((s) => {
       s.search.page = 1;
       s.search.results = [];
+      if (nextQuery) s.search.query = nextQuery;
     });
     setConfig("searchFilter", value);
     updateParam("f", value === "all" ? "" : value);
 
-    // Pass the new filter explicitly: Solid 2.0 batches setStore writes,
-    // so reading store.config.searchFilter right after setConfig can be stale.
-    void getSearchResults(true, undefined, value);
+    // Pass both the current DOM input value and the new filter explicitly:
+    // Input onInput doesn't write store.search.query per keystroke, and Solid 2.0
+    // batches setStore writes so reading store values right after can be stale.
+    void getSearchResults(true, nextQuery, value);
   }
 
   return (

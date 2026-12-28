@@ -207,26 +207,72 @@ describe("getSearchResults (Invidious)", () => {
     ]);
   });
 
-  test("fetchInvidiousSearch queries '- Topic' and filters to Topic songs", async () => {
-    let requestedUrl = "";
+  test("fetchInvidiousSearch queries with and without '- Topic', excludes live, dedupes by priority", async () => {
+    const requestedQueries: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      requestedUrl = String(input);
+      const q = new URL(String(input)).searchParams.get("q") || "";
+      requestedQueries.push(q);
+      if (q.endsWith(" - Topic")) {
+        return new Response(
+          JSON.stringify([
+            {
+              type: "video",
+              videoId: "topicSong01",
+              title: "Quiet",
+              author: "This Will Destroy You - Topic",
+              authorId: "UCtopic1",
+              lengthSeconds: 300,
+            },
+            {
+              type: "video",
+              videoId: "liveItem001",
+              title: "Live Radio",
+              author: "Someone - Topic",
+              authorId: "UClive1",
+              lengthSeconds: 0,
+              liveNow: true,
+            },
+            {
+              type: "video",
+              videoId: "normalVid01",
+              title: "Quiet (Live)",
+              author: "Some Fan Channel",
+              authorId: "UCfan1",
+              lengthSeconds: 300,
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
       return new Response(
         JSON.stringify([
           {
             type: "video",
-            videoId: "topicSong01",
-            title: "Quiet",
-            author: "This Will Destroy You - Topic",
-            authorId: "UCtopic1",
+            videoId: "oacTrack001",
+            title: "Threads",
+            author: "twdy",
+            authorId: "UCoac1",
+            authorVerified: true,
+            description: "",
+            publishedText: "2 years ago",
+            lengthSeconds: 320,
+          },
+          {
+            type: "video",
+            videoId: "zeroAge0001",
+            title: "The Mighty Rio Grande",
+            author: "Artist",
+            authorId: "UCzero1",
+            publishedText: "0 seconds ago",
             lengthSeconds: 300,
           },
           {
             type: "video",
-            videoId: "normalVid01",
-            title: "Quiet (Live)",
-            author: "Some Fan Channel",
-            authorId: "UCfan1",
+            videoId: "topicSong01",
+            title: "Quiet (dup)",
+            author: "Some Uploader",
+            authorId: "UCdup1",
+            publishedText: "0 seconds ago",
             lengthSeconds: 300,
           },
         ]),
@@ -235,13 +281,72 @@ describe("getSearchResults (Invidious)", () => {
     }) as unknown as typeof fetch;
 
     const songs = await fetchInvidiousSearch("this will destroy you", "song");
-    expect(new URL(requestedUrl).searchParams.get("q")).toBe(
-      "this will destroy you - Topic",
-    );
-    expect(songs).toHaveLength(1);
-    expect(songs[0].type).toBe("song");
-    expect(songs[0].id).toBe("topicSong01");
+    expect(requestedQueries).toContain("this will destroy you - Topic");
+    expect(requestedQueries).toContain("this will destroy you");
+    // Priority: Topic > "0 seconds ago" > OAC; duplicate topicSong01 kept as Topic; live excluded
+    expect(songs.map((s) => s.id)).toEqual([
+      "topicSong01",
+      "zeroAge0001",
+      "oacTrack001",
+    ]);
+    expect(songs.every((s) => s.type === "song")).toBe(true);
+    expect((songs[0] as YTItem).author).toBe("This Will Destroy You - Topic");
     expect((songs[0] as YTItem).subtext).toBeUndefined();
+    expect((songs[2] as YTItem).author).toBe("twdy - Topic");
+  });
+
+  test("fetchInvidiousSearch groups song results by most frequent authorId", async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify([
+          {
+            type: "video",
+            videoId: "singleTopic",
+            title: "Solo Track",
+            author: "Other Artist - Topic",
+            authorId: "UCsSolo",
+            lengthSeconds: 200,
+          },
+          {
+            type: "video",
+            videoId: "mainSong001",
+            title: "Song 1",
+            author: "Main Artist",
+            authorId: "UCmain",
+            publishedText: "0 seconds ago",
+            lengthSeconds: 210,
+          },
+          {
+            type: "video",
+            videoId: "mainSong002",
+            title: "Song 2",
+            author: "Main Artist",
+            authorId: "UCmain",
+            publishedText: "0 seconds ago",
+            lengthSeconds: 220,
+          },
+          {
+            type: "video",
+            videoId: "mainSong003",
+            title: "Song 3",
+            author: "Main Artist",
+            authorId: "UCmain",
+            authorVerified: true,
+            description: "",
+            publishedText: "1 year ago",
+            lengthSeconds: 230,
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as unknown as typeof fetch;
+
+    const songs = await fetchInvidiousSearch("main artist", "song");
+    expect(songs.map((s) => s.id)).toEqual([
+      "mainSong001",
+      "mainSong002",
+      "mainSong003",
+      "singleTopic",
+    ]);
   });
 
   test("fetchInvidiousSearch falls back to verified OAC Art Tracks when no '- Topic' suffix exists", async () => {

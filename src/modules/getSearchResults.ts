@@ -1,3 +1,5 @@
+import { normalizeInstanceUrl } from "@config";
+import { store } from "@stores";
 import {
   convertSStoHHMMSS,
   isTopicAuthor,
@@ -12,7 +14,6 @@ const INVIDIOUS_SEARCH_INSTANCES = [
   "https://invi.susurrando.com",
   "https://yt.omada.cafe",
   "https://watch.privacy.com.de",
-  "https://invidious.f5.si",
 ] as const;
 
 const INSTANCE_TIMEOUT_MS = 8000;
@@ -43,6 +44,7 @@ interface InvidiousVideo {
   authorVerified?: boolean;
   description?: string;
   lengthSeconds?: number;
+  liveNow?: boolean;
   viewCountText?: string;
   viewCount?: number;
   publishedText?: string;
@@ -120,7 +122,7 @@ export function mapInvidiousSearchItem(
 
   if (obj.type === "video") {
     const v = obj as InvidiousVideo;
-    if (!v.videoId || !v.title) return null;
+    if (!v.videoId || !v.title || v.liveNow) return null;
 
     const length = typeof v.lengthSeconds === "number" ? v.lengthSeconds : 0;
     // Match ytify's Shorts filter in src/backend/utils.ts
@@ -177,6 +179,8 @@ export function mapInvidiousSearchItem(
 }
 
 function getOrderedInstances(): string[] {
+  const custom = normalizeInstanceUrl(store.config.invidiousInstance);
+  if (custom) return [custom];
   const rest: string[] = INVIDIOUS_SEARCH_INSTANCES.filter(
     (url) => url !== lastWorkingInstance,
   );
@@ -245,6 +249,32 @@ function sortRawResults(data: unknown[], filter: string): unknown[] {
   });
 }
 
+async function fetchRawSearch(
+  baseUrl: string,
+  q: string,
+  filter: string,
+  signal: AbortSignal,
+): Promise<unknown[]> {
+  const url = new URL("/api/v1/search", baseUrl);
+  url.searchParams.set("q", q);
+  const params = FILTER_PARAMS[filter] || FILTER_PARAMS.all;
+  for (const [k, v] of Object.entries(params)) {
+    url.searchParams.set(k, v);
+  }
+  const res = await fetch(url.toString(), {
+    signal,
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const data: unknown = await res.json();
+  if (!Array.isArray(data)) {
+    throw new Error("Invalid search response");
+  }
+  return data;
+}
+
 async function fetchFromInstance(
   baseUrl: string,
   query: string,
@@ -256,59 +286,85 @@ async function fetchFromInstance(
   const onParentAbort = () => controller.abort();
   signal?.addEventListener("abort", onParentAbort, { once: true });
 
-  const url = new URL("/api/v1/search", baseUrl);
-  url.searchParams.set(
-    "q",
-    filter === "song" || filter === "artist" ? `${query} - Topic` : query,
-  );
-  const params = FILTER_PARAMS[filter] || FILTER_PARAMS.all;
-  for (const [k, v] of Object.entries(params)) {
-    url.searchParams.set(k, v);
-  }
-
   try {
-    const res = await fetch(url.toString(), {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-
-    const data: unknown = await res.json();
-    if (!Array.isArray(data)) {
-      throw new Error("Invalid search response");
-    }
-
-    const sorted = sortRawResults(data, filter);
     let items: (YTItem | YTListItem)[];
 
     if (filter === "song") {
+      // Query both with and without "- Topic", deduplicate by id, and prefer:
+      // Topic tracks > "0 seconds ago" tracks > verified OAC Art Tracks.
+      const settled = await Promise.allSettled([
+        fetchRawSearch(baseUrl, `${query} - Topic`, filter, controller.signal),
+        fetchRawSearch(baseUrl, query, filter, controller.signal),
+      ]);
+      const combined: unknown[] = [];
+      let firstError: unknown = null;
+      let anyFulfilled = false;
+      for (const s of settled) {
+        if (s.status === "fulfilled") {
+          anyFulfilled = true;
+          combined.push(...s.value);
+        } else if (!firstError) {
+          firstError = s.reason;
+        }
+      }
+      if (!anyFulfilled) {
+        throw firstError instanceof Error
+          ? firstError
+          : new Error("Search failed");
+      }
+
       const topicSongs: YTItem[] = [];
+      const zeroAgeSongs: YTItem[] = [];
       const officialArtTracks: YTItem[] = [];
 
-      for (const raw of sorted) {
+      for (const raw of combined) {
+        const v = raw as InvidiousVideo;
         const item = mapInvidiousSearchItem(raw);
         if (!item || item.type !== "video") continue;
         const song: YTItem = { ...item, type: "song", subtext: undefined };
+        const isZeroSecondsAgo =
+          /^0\s+seconds?\s+ago$/i.test((v.publishedText || "").trim()) ||
+          v.published === 0;
+
         if (isTopicAuthor(item.author)) {
           topicSongs.push(song);
-        } else {
-          // Merged Official Artist Channels (e.g. mogwaiTV) drop the "- Topic"
-          // suffix; their Art Tracks still surface as verified videos with empty
-          // search descriptions.
-          const v = raw as InvidiousVideo;
-          if (v.authorVerified && !v.description) {
-            officialArtTracks.push({
-              ...song,
-              author: withTopicSuffix(item.author),
-            });
-          }
+        } else if (isZeroSecondsAgo) {
+          zeroAgeSongs.push(song);
+        } else if (v.authorVerified && !v.description) {
+          officialArtTracks.push({
+            ...song,
+            author: withTopicSuffix(item.author),
+          });
         }
       }
 
-      items = topicSongs.length > 0 ? topicSongs : officialArtTracks;
+      const seen = new Set<string>();
+      const deduped: YTItem[] = [];
+      for (const candidate of [
+        ...topicSongs,
+        ...zeroAgeSongs,
+        ...officialArtTracks,
+      ]) {
+        if (seen.has(candidate.id)) continue;
+        seen.add(candidate.id);
+        deduped.push(candidate);
+      }
+
+      // Group song results by authorId; most frequent authorId groups appear first.
+      const groups = new Map<string, YTItem[]>();
+      for (const song of deduped) {
+        const key = song.authorId || `__no_author_${song.id}`;
+        const list = groups.get(key);
+        if (list) list.push(song);
+        else groups.set(key, [song]);
+      }
+      items = Array.from(groups.values())
+        .sort((a, b) => b.length - a.length)
+        .flat();
     } else {
+      const q = filter === "artist" ? `${query} - Topic` : query;
+      const data = await fetchRawSearch(baseUrl, q, filter, controller.signal);
+      const sorted = sortRawResults(data, filter);
       items = sorted
         .map((raw) => {
           if (filter === "artist") {

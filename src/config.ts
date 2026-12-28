@@ -104,9 +104,19 @@ const createDefaultConfig = () => ({
   librarySort: "modified" as LibrarySort,
   sponsorblock: false,
   navidrome: false,
+  invidiousInstance: "",
 });
 
 export type AppConfig = ReturnType<typeof createDefaultConfig>;
+
+export function normalizeInstanceUrl(raw: string): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  return withScheme.replace(/\/+$/, "");
+}
 
 export function loadConfig(): AppConfig {
   const cfg = createDefaultConfig();

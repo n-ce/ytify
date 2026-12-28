@@ -53,6 +53,7 @@ export default function () {
     return () => ro.disconnect();
   });
 
+  let prevSaveProgress = store.player.saveProgress;
   createEffect(
     () => ({
       saveProgress: store.player.saveProgress,
@@ -65,10 +66,11 @@ export default function () {
         } else {
           updateParam("s", id);
         }
-      } else if (!saveProgress) {
+      } else if (!saveProgress && prevSaveProgress) {
         if (params.has("s")) updateParam("s");
         if (params.has("nd")) updateParam("nd");
       }
+      prevSaveProgress = saveProgress;
     },
   );
 

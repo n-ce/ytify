@@ -1,14 +1,15 @@
 import { store, setStore } from "@stores";
+import { normalizeInstanceUrl } from "@config";
 import { shuffle } from "@utils";
 import { streamCache } from "./audioCache";
 
-const instances = shuffle([
+const INSTANCES = [
   "https://invidious.f5.si",
   "https://yt.chocolatemoo53.com",
   "https://invi.susurrando.com",
   "https://eu.yt.chocolatemoo53.com",
   "https://invidious.darkness.services",
-]);
+];
 
 export default async function (
   id: string,
@@ -57,6 +58,18 @@ export default async function (
   };
 
   async function getData() {
+    const custom = normalizeInstanceUrl(store.config.invidiousInstance);
+    if (custom) {
+      try {
+        const data = await fetchData(custom);
+        data.proxy = custom;
+        return data;
+      } catch (e) {
+        console.error(`Custom Invidious instance ${custom} failed:`, e);
+        return undefined;
+      }
+    }
+
     // 1. Try current proxy first if available and not excluded
     const currentProxy = store.player.proxy;
     if (currentProxy && !excludeProxies.includes(currentProxy)) {
@@ -71,8 +84,8 @@ export default async function (
       }
     }
 
-    // 2. One by one retry through all non-excluded instances
-    for (const proxy of instances) {
+    // 2. One by one retry through all non-excluded instances (fresh shuffle per call)
+    for (const proxy of shuffle([...INSTANCES])) {
       if (proxy === currentProxy || excludeProxies.includes(proxy)) continue;
       try {
         const data = await fetchData(proxy);
@@ -106,8 +119,11 @@ export default async function (
     return data;
   }
 
+  const custom = normalizeInstanceUrl(store.config.invidiousInstance);
   return {
-    error: "All proxies failed",
-    message: "Failed to fetch stream data from all available instances",
+    error: custom ? "Custom instance failed" : "All proxies failed",
+    message: custom
+      ? `Failed to fetch stream data from custom instance ${custom}`
+      : "Failed to fetch stream data from all available instances",
   };
 }

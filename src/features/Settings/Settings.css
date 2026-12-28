@@ -133,6 +133,31 @@
       &.err {
         border-color: color-mix(in srgb, #ef4444 55%, var(--borderColor));
       }
+
+      &.warn {
+        border-color: color-mix(in srgb, #f59e0b 55%, var(--borderColor));
+        align-items: flex-start;
+
+        p {
+          margin: 0 0 var(--size-1);
+        }
+
+        ul {
+          margin: 0;
+          padding-left: var(--size-4);
+          display: flex;
+          flex-direction: column;
+          gap: var(--size-1);
+        }
+
+        code {
+          background-color: var(--onBg);
+          padding: 0 var(--size-1);
+          border-radius: 4px;
+          font-size: 0.92em;
+          word-break: break-word;
+        }
+      }
     }
 
     .nd-actions-row {

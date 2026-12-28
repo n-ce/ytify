@@ -3,6 +3,7 @@ import { setStore, t } from "@stores";
 import {
   clearNavidromeConfig,
   computeSubsonicAuth,
+  isMixedContentLocalHttp,
   isNavidromeConfigured,
   loadNavidromeConfig,
   normalizeServerUrl,
@@ -177,6 +178,35 @@ export default function NavidromeSettings() {
           onInput={(e) => setUrl(e.currentTarget.value)}
           required
         />
+        <Show when={isMixedContentLocalHttp(url())}>
+          <div class="nd-status warn">
+            <i class="ri-information-line"></i>
+            <div>
+              <p>
+                Firefox &amp; Safari block HTTP local IPs from HTTPS sites.
+                Serve Navidrome over HTTPS instead:
+              </p>
+              <ul>
+                <li>
+                  <strong>Online / remote:</strong>{" "}
+                  <code>tailscale serve --bg 4533</code>
+                </li>
+                <li>
+                  <strong>Offline / LAN (Caddy):</strong>{" "}
+                  <code>
+                    caddy reverse-proxy --from https://&lt;lan-ip&gt; --to
+                    localhost:4533 --internal-certs
+                  </code>{" "}
+                  (accept the cert once or trust Caddy&apos;s root CA)
+                </li>
+                <li>
+                  <strong>Same device:</strong>{" "}
+                  <code>http://localhost:4533</code>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </Show>
       </div>
 
       <div class="nd-field">

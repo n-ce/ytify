@@ -1,4 +1,6 @@
-import { convertSStoHHMMSS, shuffle } from "@utils";
+import { normalizeInstanceUrl } from "@config";
+import { store } from "@stores";
+import { convertSStoHHMMSS, isTopicAuthor, shuffle } from "@utils";
 
 interface InvidiousMix {
   title: string;
@@ -20,25 +22,40 @@ interface InvidiousMix {
   }[];
 }
 
-const instances = shuffle([
-  "yt.omada.cafe",
-  "iv.melmac.space",
-  "invidious.materialio.us",
-  "invidious.schenkel.eti.br",
-  "invidious.kemonomimi.nl",
-  "inv.thepixora.com",
-  "invidious.darkness.services",
-]);
+const INSTANCES = [
+  "https://invi.susurrando.com",
+  "https://y.com.sb",
+  "https://yt.omada.cafe",
+  "https://watch.privacy.com.de",
+  "https://yt.chocolatemoo53.com",
+];
 
-export default async function (id: string): Promise<TrackItem[]> {
-  for (const instance of instances) {
+const MIN_TOPIC_TRACKS = 3;
+
+export default async function (
+  id: string,
+  topicOnly = false,
+): Promise<TrackItem[]> {
+  const custom = normalizeInstanceUrl(store.config.invidiousInstance);
+  const candidates = custom ? [custom] : shuffle([...INSTANCES]);
+
+  for (const instance of candidates) {
     try {
-      const res = await fetch(`https://${instance}/api/v1/mixes/RD${id}`);
+      const res = await fetch(`${instance}/api/v1/mixes/RD${id}`);
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
 
       const data = (await res.json()) as InvidiousMix;
+      const videos = topicOnly
+        ? (data.videos || []).filter((v) => isTopicAuthor(v.author))
+        : data.videos || [];
 
-      return (data.videos || []).map(
+      if (topicOnly && videos.length < MIN_TOPIC_TRACKS) {
+        throw new Error(
+          `Insufficient Topic tracks (${videos.length}) in radio response`,
+        );
+      }
+
+      return videos.map(
         (v) =>
           ({
             id: v.videoId,
@@ -53,5 +70,13 @@ export default async function (id: string): Promise<TrackItem[]> {
     }
   }
 
-  throw new Error("All instances failed to generate radio");
+  throw new Error(
+    topicOnly
+      ? custom
+        ? `Not enough Topic tracks found on custom instance ${custom}`
+        : "Not enough Topic tracks found for radio"
+      : custom
+        ? `Custom instance ${custom} failed to generate radio`
+        : "All instances failed to generate radio",
+  );
 }

@@ -1,6 +1,6 @@
 {
   "name": "ytify",
-  "version": "9.1-RefreshPack1",
+  "version": "9.1-RefreshPack2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -33,7 +33,7 @@
     "@types/subset-font": "^2.3.0",
     "autoprefixer": "^10.7.1",
     "eslint-plugin-solid": "~0.20.1",
-    "knip": "^6.58.0",
+    "knip": "^6.59.0",
     "remixicon": "^4.9.1",
     "subset-font": "^2.10.0",
     "typescript": "^7.1.2",

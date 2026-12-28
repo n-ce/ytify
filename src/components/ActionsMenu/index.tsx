@@ -136,11 +136,14 @@ export default function () {
             setStore((s) => {
               s.queue.isLoading = true;
             });
+            const topicOnly = isTopicAuthor(store.actionsMenu?.author);
             const fetchRadio = id.startsWith("nd:")
               ? import("@modules/navidrome/playback").then((mod) =>
                   mod.getNavidromeRadio(id),
                 )
-              : import("@modules/getRadio").then((mod) => mod.default(id));
+              : import("@modules/getRadio").then((mod) =>
+                  mod.default(id, topicOnly),
+                );
             fetchRadio
               .then((data) => {
                 setStore((s) => {

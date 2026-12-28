@@ -1,5 +1,6 @@
 import { convertSStoHHMMSS } from "@utils";
 import {
+  isMixedContentLocalHttp,
   isNavidromeConfigured,
   loadNavidromeConfig,
   makeNdAlbumId,
@@ -159,7 +160,9 @@ export async function subsonicRequest<T>(
   } catch (err) {
     if ((err as Error)?.name === "AbortError") throw err;
     throw new Error(
-      `Cannot reach Navidrome at ${cfg.url}. Check URL, server status, and CORS.`,
+      isMixedContentLocalHttp(cfg.url)
+        ? `Blocked by browser: HTTPS pages can't reach non-localhost HTTP addresses like ${cfg.url} (Firefox & Safari block mixed content). Serve Navidrome over HTTPS — e.g. "tailscale serve --bg 4533" (online) or "caddy reverse-proxy --from https://<lan-ip> --to localhost:4533 --internal-certs" (offline LAN).`
+        : `Cannot reach Navidrome at ${cfg.url}. Check URL, server status, and CORS.`,
     );
   }
 

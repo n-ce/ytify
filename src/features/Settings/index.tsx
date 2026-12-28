@@ -28,10 +28,14 @@ import { themer, applyPanelRatio } from "@modules/theme";
 import Dropdown from "./Dropdown";
 
 const NavidromeSettings = lazy(() => import("./NavidromeSettings"));
+const InvidiousSettings = lazy(() => import("./InvidiousSettings"));
 
 export default function () {
   let settingsSection!: HTMLDivElement;
   const isPWA = matchMedia("(display-mode: standalone)").matches;
+  const [showInvidious, setShowInvidious] = createSignal(
+    Boolean(store.config.invidiousInstance),
+  );
 
   onSettled(() => {
     setStore((s) => {
@@ -310,6 +314,21 @@ export default function () {
           <div class="plugin-accordion-inner">
             <Show when={store.config.navidrome}>
               <NavidromeSettings />
+            </Show>
+          </div>
+        </div>
+
+        <Toggle
+          name="settings_invidious_instance"
+          checked={showInvidious()}
+          onClick={() => {
+            setShowInvidious(!showInvidious());
+          }}
+        />
+        <div class={["plugin-accordion", { open: showInvidious() }]}>
+          <div class="plugin-accordion-inner">
+            <Show when={showInvidious()}>
+              <InvidiousSettings />
             </Show>
           </div>
         </div>
