@@ -2,15 +2,19 @@ import type { Config, Context } from "@netlify/edge-functions";
 import { getStore } from "@netlify/blobs";
 
 const STORE_NAME = "community-listening";
-const STREAMS_KEY = "streams-v1";
+const LEGACY_STREAMS_KEY = "streams-v1";
+const STREAMS_KEY = "streams-v2";
 const CREDITS_KEY = "credits-v1";
+const STREAM_PREFIX = "s:";
 const MAX_TTL_SEC = 6 * 60 * 60;
 
 interface CompressedFormat {
   type: string;
   bitrate: string;
-  mimeType?: string;
-  itag?: string;
+  encoding?: string;
+  clen?: string;
+  resolution?: string;
+  quality?: string;
   d: Record<string, string>;
 }
 
@@ -20,20 +24,23 @@ interface CompressedStreamStub {
   formats: CompressedFormat[];
 }
 
-interface StoredStreamEntry {
+interface StreamMeta {
   id: string;
   title: string;
   author: string;
   authorId: string;
   lengthSeconds: number;
-  proxy: string;
   expiresAt: number;
-  stub: CompressedStreamStub;
-  contributor?: string;
   submittedAt: number;
+  contributor?: string;
 }
 
-type StreamsMap = Record<string, StoredStreamEntry>;
+interface StoredStreamEntry extends StreamMeta {
+  proxy: string;
+  stub: CompressedStreamStub;
+}
+
+type StreamsMap = Record<string, StreamMeta>;
 type CreditsMap = Record<string, number>;
 
 const jsonHeaders = {
@@ -82,14 +89,81 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
-function pruneExpired(streams: StreamsMap, nowSec: number): StreamsMap {
+function pruneExpiredStreams(
+  streams: StreamsMap,
+  nowSec: number,
+): { active: StreamsMap; expiredIds: string[] } {
   const active: StreamsMap = {};
+  const expiredIds: string[] = [];
   for (const [id, entry] of Object.entries(streams)) {
-    if (entry && entry.expiresAt > nowSec && entry.stub?.base) {
+    if (entry && entry.expiresAt > nowSec) {
       active[id] = entry;
+    } else {
+      expiredIds.push(id);
     }
   }
-  return active;
+  return { active, expiredIds };
+}
+
+function toStreamMeta(entry: StoredStreamEntry): StreamMeta {
+  const meta: StreamMeta = {
+    id: entry.id,
+    title: entry.title,
+    author: entry.author,
+    authorId: entry.authorId,
+    lengthSeconds: entry.lengthSeconds,
+    expiresAt: entry.expiresAt,
+    submittedAt: entry.submittedAt,
+  };
+  if (entry.contributor) meta.contributor = entry.contributor;
+  return meta;
+}
+
+async function deleteExpiredStreamBlobs(
+  blobStore: ReturnType<typeof getStore>,
+  expiredIds: string[],
+): Promise<void> {
+  if (!expiredIds.length) return;
+  await Promise.allSettled(
+    expiredIds.map((id) => blobStore.delete(`${STREAM_PREFIX}${id}`)),
+  );
+}
+
+/**
+ * One-time migration from legacy monolithic `streams-v1` to `streams-v2` + `s:<id>`.
+ * Runs only when `streams-v2` does not exist yet, then deletes `streams-v1`.
+ */
+async function loadStreamsOrMigrate(
+  blobStore: ReturnType<typeof getStore>,
+  nowSec: number,
+): Promise<StreamsMap> {
+  const existing = (await blobStore.get(STREAMS_KEY, {
+    type: "json",
+  })) as StreamsMap | null;
+  if (existing !== null) return existing;
+
+  const legacy = (await blobStore.get(LEGACY_STREAMS_KEY, {
+    type: "json",
+  })) as Record<string, StoredStreamEntry> | null;
+  if (!legacy) return {};
+
+  const migrated: StreamsMap = {};
+  const writeOps: Promise<unknown>[] = [];
+
+  for (const [id, entry] of Object.entries(legacy)) {
+    if (!entry || entry.expiresAt <= nowSec || !entry.stub?.base) continue;
+    const normalized: StoredStreamEntry = { ...entry, id: entry.id || id };
+    migrated[normalized.id] = toStreamMeta(normalized);
+    writeOps.push(
+      blobStore.setJSON(`${STREAM_PREFIX}${normalized.id}`, normalized),
+    );
+  }
+
+  await Promise.all(writeOps);
+  await blobStore.setJSON(STREAMS_KEY, migrated);
+  await blobStore.delete(LEGACY_STREAMS_KEY);
+
+  return migrated;
 }
 
 function validateSubmission(
@@ -126,11 +200,11 @@ function validateSubmission(
     (f) =>
       f &&
       typeof f.type === "string" &&
-      f.type.startsWith("audio") &&
+      (f.type.startsWith("audio") || f.type.startsWith("video")) &&
       typeof f.d === "object" &&
       f.d !== null,
   );
-  if (!validFormats.length) return null;
+  if (!validFormats.some((f) => f.type.startsWith("audio"))) return null;
 
   return {
     id,
@@ -174,16 +248,20 @@ export default async (request: Request, _context: Context) => {
   const contributorId = token ? (await sha256Hex(token)).slice(0, 24) : "";
 
   if (request.method === "GET") {
-    const rawStreams =
-      ((await blobStore.get(STREAMS_KEY, {
-        type: "json",
-      })) as StreamsMap | null) || {};
-    const streams = pruneExpired(rawStreams, nowSec);
-
-    const lookupId = url.searchParams.get("id");
+    const lookupId = url.searchParams.get("id")?.trim();
     if (lookupId) {
-      const entry = streams[lookupId];
+      let entry = (await blobStore.get(`${STREAM_PREFIX}${lookupId}`, {
+        type: "json",
+      })) as StoredStreamEntry | null;
       if (!entry) {
+        const migrated = await loadStreamsOrMigrate(blobStore, nowSec);
+        if (migrated[lookupId]) {
+          entry = (await blobStore.get(`${STREAM_PREFIX}${lookupId}`, {
+            type: "json",
+          })) as StoredStreamEntry | null;
+        }
+      }
+      if (!entry || entry.expiresAt <= nowSec || !entry.stub?.base) {
         return new Response(JSON.stringify(null), {
           status: 404,
           headers: jsonHeaders,
@@ -196,6 +274,19 @@ export default async (request: Request, _context: Context) => {
           "Cache-Control": "public, max-age=60",
         },
       });
+    }
+
+    const rawStreams = await loadStreamsOrMigrate(blobStore, nowSec);
+    const { active: streams, expiredIds } = pruneExpiredStreams(
+      rawStreams,
+      nowSec,
+    );
+
+    if (expiredIds.length > 0) {
+      await Promise.allSettled([
+        blobStore.setJSON(STREAMS_KEY, streams),
+        deleteExpiredStreamBlobs(blobStore, expiredIds),
+      ]);
     }
 
     const items = Object.values(streams)
@@ -249,17 +340,21 @@ export default async (request: Request, _context: Context) => {
       });
     }
 
-    const rawStreams =
-      ((await blobStore.get(STREAMS_KEY, {
-        type: "json",
-      })) as StreamsMap | null) || {};
-    const streams = pruneExpired(rawStreams, nowSec);
+    const rawStreams = await loadStreamsOrMigrate(blobStore, nowSec);
+    const { active: streams, expiredIds } = pruneExpiredStreams(
+      rawStreams,
+      nowSec,
+    );
 
     const isNewOrRefreshed = !streams[entry.id];
     if (contributorId) entry.contributor = contributorId;
-    streams[entry.id] = entry;
+    streams[entry.id] = toStreamMeta(entry);
 
-    await blobStore.setJSON(STREAMS_KEY, streams);
+    await Promise.all([
+      blobStore.setJSON(`${STREAM_PREFIX}${entry.id}`, entry),
+      blobStore.setJSON(STREAMS_KEY, streams),
+      deleteExpiredStreamBlobs(blobStore, expiredIds),
+    ]);
 
     let credits: number | undefined;
     let voucher: string | undefined;

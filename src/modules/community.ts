@@ -11,6 +11,8 @@ export interface CompressedFormat {
   bitrate: string;
   encoding?: string;
   clen?: string;
+  resolution?: string;
+  quality?: string;
   /** Per-format query params that differ from the shared stub. */
   d: Record<string, string>;
 }
@@ -125,16 +127,20 @@ export function extractStreamExpiry(
 }
 
 /**
- * Diff-compress audio adaptiveFormats sharing a base URL into one stub + per-format deltas.
+ * Diff-compress audio and video adaptiveFormats sharing a base URL into one stub + per-format deltas.
+ * Preserves all variants losslessly (including DRC/xtags/dubbed audio and video resolution/quality).
  * Returns null if formats do not share the same origin+pathname or are empty.
  */
 export function compressAudioFormats(
   adaptiveFormats: AudioStream[],
 ): CompressedStreamStub | null {
-  const audioFormats = adaptiveFormats.filter(
-    (f) => f?.type?.startsWith("audio") && typeof f.url === "string" && f.url,
+  const mediaFormats = adaptiveFormats.filter(
+    (f) =>
+      (f?.type?.startsWith("audio") || f?.type?.startsWith("video")) &&
+      typeof f.url === "string" &&
+      f.url,
   );
-  if (!audioFormats.length) return null;
+  if (!mediaFormats.length) return null;
 
   const parsed: Array<{
     format: AudioStream;
@@ -142,7 +148,7 @@ export function compressAudioFormats(
     params: Map<string, string>;
   }> = [];
 
-  for (const format of audioFormats) {
+  for (const format of mediaFormats) {
     let url: URL;
     try {
       url = new URL(format.url);
@@ -185,7 +191,10 @@ export function compressAudioFormats(
       d,
     };
     if (format.encoding) entry.encoding = format.encoding;
-    if (format.clen) entry.clen = format.clen;
+    const urlClen = d.clen ?? common.clen;
+    if (format.clen && format.clen !== urlClen) entry.clen = format.clen;
+    if (format.resolution) entry.resolution = format.resolution;
+    if (format.quality) entry.quality = format.quality;
     return entry;
   });
 
@@ -210,8 +219,8 @@ export function expandAudioFormats(stub: CompressedStreamStub): AudioStream[] {
       bitrate: f.bitrate,
       encoding: f.encoding || "",
       clen: f.clen || url.searchParams.get("clen") || "",
-      resolution: "",
-      quality: "",
+      resolution: f.resolution || "",
+      quality: f.quality || "",
     };
     return stream;
   });
@@ -294,13 +303,14 @@ export async function submitCommunityStream(
   // Only share verified Invidious extractions when playback actually succeeded proxied.
   if (!data.proxy || !playingSrc.startsWith(data.proxy)) return;
 
-  const audioFormats = data.adaptiveFormats.filter((f) =>
-    f.type?.startsWith("audio"),
+  const mediaFormats = data.adaptiveFormats.filter(
+    (f) => f.type?.startsWith("audio") || f.type?.startsWith("video"),
   );
-  const stub = compressAudioFormats(audioFormats);
+  if (!mediaFormats.some((f) => f.type?.startsWith("audio"))) return;
+  const stub = compressAudioFormats(mediaFormats);
   if (!stub) return;
 
-  const expiresAt = extractStreamExpiry(audioFormats.map((f) => f.url));
+  const expiresAt = extractStreamExpiry(mediaFormats.map((f) => f.url));
   const nowSec = Math.floor(Date.now() / 1000);
   if (expiresAt <= nowSec) return;
 

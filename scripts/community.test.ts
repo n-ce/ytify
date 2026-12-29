@@ -40,8 +40,13 @@ describe("community stream stub compression", () => {
     expect(stub!.common.clen).toBeUndefined();
     expect(stub!.common.sig).toBeUndefined();
 
+    expect(stub!.formats[0].clen).toBeUndefined();
+    expect(stub!.formats[1].clen).toBeUndefined();
+
     const expanded = expandAudioFormats(stub!);
     expect(expanded.length).toBe(2);
+    expect(expanded[0].clen).toBe("1000");
+    expect(expanded[1].clen).toBe("2000");
 
     const url0 = new URL(expanded[0].url);
     const url1 = new URL(expanded[1].url);
@@ -71,24 +76,44 @@ describe("community stream stub compression", () => {
     expect(compressAudioFormats(formats)).toBeNull();
   });
 
-  test("ignores non-audio formats when compressing", () => {
+  test("preserves video formats with resolution/quality and ignores unrelated types", () => {
     const formats = [
       {
-        url: "https://inv.example/videoplayback?itag=18&expire=9999999999",
-        type: "video/mp4",
+        url: "https://inv.example/videoplayback?itag=18&expire=9999999999&clen=5000",
+        type: 'video/mp4; codecs="avc1.42001E"',
         bitrate: "500000",
+        clen: "5000",
+        resolution: "360p",
+        quality: "medium",
       },
       {
-        url: "https://inv.example/videoplayback?itag=251&expire=9999999999",
+        url: "https://inv.example/videoplayback?itag=251&expire=9999999999&clen=2000&xtags=drc%3D1",
         type: "audio/webm",
         bitrate: "128000",
+        clen: "2000",
+      },
+      {
+        url: "https://inv.example/videoplayback?itag=999&expire=9999999999",
+        type: "text/plain",
+        bitrate: "0",
       },
     ] as AudioStream[];
 
     const stub = compressAudioFormats(formats);
     expect(stub).not.toBeNull();
-    expect(stub!.formats.length).toBe(1);
-    expect(stub!.formats[0].type).toBe("audio/webm");
+    expect(stub!.formats.length).toBe(2);
+    expect(stub!.formats[0].type).toStartWith("video/mp4");
+    expect(stub!.formats[0].resolution).toBe("360p");
+    expect(stub!.formats[0].quality).toBe("medium");
+    expect(stub!.formats[0].clen).toBeUndefined();
+    expect(stub!.formats[1].type).toBe("audio/webm");
+
+    const expanded = expandAudioFormats(stub!);
+    expect(expanded[0].resolution).toBe("360p");
+    expect(expanded[0].quality).toBe("medium");
+    expect(expanded[0].clen).toBe("5000");
+    expect(expanded[1].url).toContain("xtags=drc%3D1");
+    expect(expanded[1].clen).toBe("2000");
   });
 });
 
