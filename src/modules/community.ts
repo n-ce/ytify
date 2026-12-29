@@ -276,7 +276,7 @@ export async function lookupCommunityStream(
     const adaptiveFormats = expandAudioFormats(entry.stub);
     if (!adaptiveFormats.length) return null;
 
-    return {
+    const result: Invidious = {
       title: entry.title,
       author: entry.author,
       authorId: entry.authorId,
@@ -287,6 +287,8 @@ export async function lookupCommunityStream(
       captions: [],
       liveNow: false,
     };
+    Object.defineProperty(result, "_fromCommunity", { value: true });
+    return result;
   } catch {
     return null;
   }
@@ -299,6 +301,7 @@ export async function submitCommunityStream(
 ): Promise<void> {
   if (!store.config.communityShare) return;
   if (store.config.invidiousInstance?.trim()) return;
+  if ((data as { _fromCommunity?: boolean })._fromCommunity) return;
   if (!id || id.startsWith("nd:")) return;
   if (submittedIds.has(id)) return;
   // Only share verified Invidious extractions when playback actually succeeded proxied.
