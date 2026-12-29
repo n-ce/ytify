@@ -155,6 +155,15 @@ export default function InvidiousSettings() {
           <span>{status().msg}</span>
         </div>
       </Show>
+
+      <div class="nd-status">
+        <i class="ri-information-line"></i>
+        <span>
+          Using a custom instance keeps it private: Community submissions,
+          playback cache lookups, and hosted fallback are skipped while set.
+          You can still browse the Community tab.
+        </span>
+      </div>
     </form>
   );
 }

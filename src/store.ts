@@ -617,6 +617,7 @@ createRoot(() => {
 
     if (
       store.config.communityShare &&
+      !store.config.invidiousInstance?.trim() &&
       id &&
       !id.startsWith("nd:") &&
       proxy &&

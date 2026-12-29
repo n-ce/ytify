@@ -298,6 +298,7 @@ export async function submitCommunityStream(
   playingSrc: string,
 ): Promise<void> {
   if (!store.config.communityShare) return;
+  if (store.config.invidiousInstance?.trim()) return;
   if (!id || id.startsWith("nd:")) return;
   if (submittedIds.has(id)) return;
   // Only share verified Invidious extractions when playback actually succeeded proxied.

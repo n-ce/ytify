@@ -41,9 +41,10 @@ ytify is open source and designed to stay lean and local-first. Here is the exac
 
 - **Service abuse protection**: If an IP abuses hosted endpoints, it is logged temporarily to enforce a block and removed once the abuse window expires.
 - **CloudSync (opt-in)**: When enabled, your library data (playlists, collections, preferences — no personal identity data) is stored on our server and automatically removed after 1 month of inactivity.
-- **Community Listening (opt-out)**: To reduce redundant Invidious requests and power the Community Listening feed, ytify shares minimal public stream extraction data (video ID, title, author, duration, proxy origin, compressed audio stream URL stubs, and URL-derived expiry timestamp) when playback succeeds via Invidious. You can opt out at any time from the Community tab. No listening history, playlists, Navidrome tracks, or local files are ever sent.
+- **Community Listening (opt-out)**: To reduce redundant Invidious requests and power the Community Listening feed, ytify shares minimal public stream extraction data (video ID, title, author, duration, proxy origin, compressed audio and video stream URL stubs, and URL-derived expiry timestamp) when playback succeeds via built-in Invidious instances. You can opt out at any time from **Settings**. No listening history, playlists, Navidrome tracks, local files, or custom Invidious instance URLs are ever sent.
+  - **Custom instances**: When a custom Invidious instance is configured in **Settings**, playback uses only that instance — Community lookup, submissions, and hosted fallback are bypassed so private instances stay private.
   - **Retention**: Shared extractions are automatically pruned as soon as their stream URL expires (typically within 6 hours).
-  - **Fallback credit scorecard**: Each client generates an anonymous local contributor token (no account required). Submissions earn points stored against a hashed token so you can redeem credits on hosted fallback streams; no personal info is attached.
+  - **Fallback credit scorecard**: Each client generates an anonymous local contributor token (no account or IP tracking required). Submissions earn **ytify fallback streaming credits** stored against a hashed token and redeemed (`-1` per successful call) on hosted fallback streams; no personal info is attached.
 
 ## Donations
 
