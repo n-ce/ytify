@@ -456,7 +456,7 @@ export function updateParam(param: Params, value?: string, push = false) {
       location.hash;
     if (push) {
       history.pushState(
-        { ...(history.state || {}), panel: store.nav.active },
+        { ...history.state, panel: store.nav.active },
         "",
         nextUrl,
       );
