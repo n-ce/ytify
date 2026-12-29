@@ -4,8 +4,9 @@ import { convertSStoHHMMSS, isTopicAuthor } from "@utils";
 import StreamItem from "@components/StreamItem";
 import { fetchCommunityList, type CommunityListItem } from "@modules/community";
 
-type CommunityFilter = "songs" | "videos" | "long";
-const LONG_VIDEO_SEC = 3600; // 1 hour
+type CommunityFilter = "songs" | "videos" | "long" | "verylong";
+const LONG_VIDEO_SEC = 20 * 60; // 20 minutes
+const VERY_LONG_VIDEO_SEC = 60 * 60; // 1 hour
 
 export default function Community() {
   const [items, setItems] = createSignal<CommunityListItem[]>([]);
@@ -19,9 +20,14 @@ export default function Community() {
     return items().filter((item) => {
       const isSong = isTopicAuthor(item.author);
       if (mode === "songs") return isSong;
+      if (isSong) return false;
+      if (mode === "verylong") return item.lengthSeconds >= VERY_LONG_VIDEO_SEC;
       if (mode === "long")
-        return !isSong && item.lengthSeconds >= LONG_VIDEO_SEC;
-      return !isSong && item.lengthSeconds < LONG_VIDEO_SEC;
+        return (
+          item.lengthSeconds >= LONG_VIDEO_SEC &&
+          item.lengthSeconds < VERY_LONG_VIDEO_SEC
+        );
+      return item.lengthSeconds < LONG_VIDEO_SEC;
     });
   });
 
@@ -54,7 +60,8 @@ export default function Community() {
         >
           <option value="songs">Songs</option>
           <option value="videos">Videos</option>
-          <option value="long">Very long videos</option>
+          <option value="long">Long videos</option>
+          <option value="verylong">Very long videos</option>
         </select>
 
         <Show when={credits() !== null}>
