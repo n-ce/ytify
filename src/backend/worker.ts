@@ -100,6 +100,7 @@ export default {
     if (
       (path === "search" ||
         path === "search-albums" ||
+        path === "music-search-suggestions" ||
         path === "search-suggestions") &&
       !isAllowedOrigin &&
       !isAllowedReferer &&
@@ -483,6 +484,7 @@ export default {
           data = await getSearch({ q, f: "album" });
           break;
         }
+        case "music-search-suggestions":
         case "search-suggestions": {
           const q = searchParams.get("q");
           const music = searchParams.get("music") === "true";
@@ -529,6 +531,7 @@ export default {
         corsHeaders,
         path === "search" ||
           path === "search-albums" ||
+          path === "music-search-suggestions" ||
           path === "search-suggestions"
           ? "public, max-age=3600, s-maxage=3600, stale-while-revalidate=1800"
           : "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400",

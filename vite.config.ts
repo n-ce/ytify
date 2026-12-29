@@ -218,6 +218,7 @@ const apiMiddleware = (serve: boolean): PluginOption =>
             "recommend",
             "search",
             "search-albums",
+            "music-search-suggestions",
             "search-suggestions",
             "similar",
             "songdata",

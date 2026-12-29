@@ -456,7 +456,7 @@ export function updateParam(param: Params, value?: string, push = false) {
       location.hash;
     if (push) {
       history.pushState(
-        { ...(history.state || {}), panel: store.nav.active },
+        { ...history.state, panel: store.nav.active },
         "",
         nextUrl,
       );
@@ -977,10 +977,9 @@ export function getSearchSuggestions(text: string) {
     const isMusic = ["song", "artist", "album"].includes(
       store.config.searchFilter,
     );
-    const url = `/search-suggestions?q=${encodeURIComponent(text)}&music=${isMusic}`;
 
-    fetch(url, { signal: newController.signal })
-      .then((res) => res.json() as Promise<string[]>)
+    import("@modules/getSearchSuggestions")
+      .then((m) => m.default(text, isMusic, newController.signal))
       .then((data) => {
         // A resolved-but-aborted response can still land here, so confirm this
         // is still the active request before repopulating the dropdown.

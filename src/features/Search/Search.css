@@ -212,6 +212,17 @@
       margin: 0 0 var(--size-2);
       font-size: var(--font-size-0);
       opacity: 0.85;
+
+      .communityFilter {
+        padding: var(--size-1) var(--size-2);
+        border: var(--border);
+        border-radius: var(--roundness);
+        background-color: var(--onBg);
+        color: var(--text);
+        font-size: var(--font-size-0);
+        font-weight: var(--font-weight-5);
+        cursor: pointer;
+      }
     }
 
     .changelogAccordion {

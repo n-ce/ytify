@@ -1,14 +1,29 @@
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { t } from "@stores";
 import { convertSStoHHMMSS, isTopicAuthor } from "@utils";
 import StreamItem from "@components/StreamItem";
 import { fetchCommunityList, type CommunityListItem } from "@modules/community";
+
+type CommunityFilter = "songs" | "videos" | "long";
+const LONG_VIDEO_SEC = 3600; // 1 hour
 
 export default function Community() {
   const [items, setItems] = createSignal<CommunityListItem[]>([]);
   const [isLoading, setIsLoading] = createSignal(true);
   const [error, setError] = createSignal(false);
   const [credits, setCredits] = createSignal<number | null>(null);
+  const [filter, setFilter] = createSignal<CommunityFilter>("songs");
+
+  const filteredItems = createMemo(() => {
+    const mode = filter();
+    return items().filter((item) => {
+      const isSong = isTopicAuthor(item.author);
+      if (mode === "songs") return isSong;
+      if (mode === "long")
+        return !isSong && item.lengthSeconds >= LONG_VIDEO_SEC;
+      return !isSong && item.lengthSeconds < LONG_VIDEO_SEC;
+    });
+  });
 
   const load = async () => {
     setIsLoading(true);
@@ -30,13 +45,24 @@ export default function Community() {
 
   return (
     <div class="homeTabPanel">
-      <Show when={credits() !== null}>
-        <p class="communityMeta">
+      <div class="communityMeta">
+        <select
+          class="communityFilter"
+          aria-label="Filter community streams"
+          value={filter()}
+          onChange={(e) => setFilter(e.currentTarget.value as CommunityFilter)}
+        >
+          <option value="songs">Songs</option>
+          <option value="videos">Videos</option>
+          <option value="long">Very long videos</option>
+        </select>
+
+        <Show when={credits() !== null}>
           <span>
             {t("community_points_label")}: <b>{credits()}</b>
           </span>
-        </p>
-      </Show>
+        </Show>
+      </div>
 
       <Show
         when={!isLoading()}
@@ -55,7 +81,7 @@ export default function Community() {
           }
         >
           <Show
-            when={items().length > 0}
+            when={filteredItems().length > 0}
             fallback={
               <div class="fallback-card">
                 <p class="fallback">{t("community_empty")}</p>
@@ -63,7 +89,7 @@ export default function Community() {
             }
           >
             <div class="subfeed-list">
-              <For each={items()}>
+              <For each={filteredItems()}>
                 {(item) => (
                   <StreamItem
                     type={isTopicAuthor(item.author) ? "song" : "video"}
