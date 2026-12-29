@@ -2,7 +2,7 @@ import { store, setStore } from "@stores";
 import { normalizeInstanceUrl } from "@config";
 import { shuffle } from "@utils";
 import { streamCache } from "./audioCache";
-import { lookupCommunityStream } from "./community";
+import { getContributorToken, lookupCommunityStream } from "./community";
 
 const INSTANCES = [
   "https://invidious.f5.si",
@@ -18,11 +18,13 @@ export default async function (
   excludeProxies: string[] = [],
 ): Promise<Invidious | Record<"error" | "message", string>> {
   const fetchData = async (proxy: string): Promise<Invidious> => {
-    const url = proxy
-      ? `${proxy}/api/v1/videos/${id}`
-      : `/${id[0]}/${id.slice(1)}`;
+    const url = proxy ? `${proxy}/api/v1/videos/${id}` : `/s/${id}`;
+    const token = !proxy ? getContributorToken() : "";
     const res = await fetch(url, {
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        ...(token ? { "X-Community-Token": token } : {}),
+      },
       signal,
     });
     if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);

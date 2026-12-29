@@ -72,6 +72,7 @@ Tech stack: TypeScript, SolidJS, Vite, Bun, Cloudflare Workers (Durable Objects 
   - UI standards & shelf invariants: `docs/systems/ui.md`
   - Code quality standards & review checklist: `docs/systems/code-quality.md`
   - Search architecture & dual-path suggestions: `docs/systems/search.md`
+  - Community Listening & fallback credits: `docs/systems/community.md`
 
 ## 7. Definition of Done
 

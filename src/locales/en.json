@@ -5,7 +5,7 @@
   "home_tab_community": "Community",
   "community_share_label": "Share Invidious extractions to Community Listening",
   "community_privacy_link": "Privacy policy",
-  "community_points_label": "Credits",
+  "community_points_label": "ytify fallback streaming credits",
   "community_empty": "No active community streams right now. Play an audio item to seed the list.",
   "community_error": "Could not load community streams.",
   "changelog_error": "Could not load changelog.",
