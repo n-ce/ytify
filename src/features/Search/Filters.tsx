@@ -11,13 +11,13 @@ import {
 const FILTER_OPTIONS: ReadonlyArray<{ value: string; label: TranslationKeys }> =
   [
     { value: "all", label: "search_filter_all" },
-    { value: "song", label: "search_filter_music_songs" },
-    { value: "album", label: "search_filter_music_albums" },
     { value: "relevance", label: "search_filter_videos" },
     { value: "upload_date", label: "search_filter_date" },
     { value: "view_count", label: "search_filter_views" },
     { value: "playlist", label: "search_filter_playlists" },
     { value: "channel", label: "search_filter_channels" },
+    { value: "song", label: "search_filter_music_songs" },
+    { value: "album", label: "search_filter_music_albums" },
     { value: "artist", label: "search_filter_music_artists" },
   ];
 

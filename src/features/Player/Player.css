@@ -286,10 +286,22 @@
     }
   }
 
+  @media (orientation: portrait) {
+    aspect-ratio: unset;
+    width: calc(100% + var(--size-fluid-2) * 2);
+    max-width: none;
+    margin-inline: calc(0px - var(--size-fluid-2));
+    align-self: stretch;
+    border-radius: 0;
+  }
+
   @media (orientation: landscape) {
     aspect-ratio: unset;
-    width: 100%;
+    width: calc(100% + var(--size-fluid-3) * 2);
+    max-width: none;
+    margin-inline: calc(0px - var(--size-fluid-3));
     align-self: stretch;
+    border-radius: 0;
     text-align: center;
     padding: 0 var(--size-6);
 

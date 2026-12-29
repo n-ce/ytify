@@ -529,6 +529,7 @@ export async function fetchCollection(
   id: string | null,
   shared: boolean = false,
   sortOverride?: { sortBy?: SortBy; sortOrder?: "asc" | "desc" },
+  fromPopstate?: boolean,
 ) {
   if (!id) return;
 
@@ -538,7 +539,7 @@ export async function fetchCollection(
     return;
   }
 
-  openSubView("list");
+  if (!fromPopstate) openSubView("list");
 
   setStore((s) => {
     s.list.isLoading = true;

@@ -1,29 +1,11 @@
 import "./About.css";
-import { createSignal, lazy, Show } from "solid-js";
 import { t } from "@stores";
 
-const EasyUsageGuide = lazy(() => import("./EasyUsageGuide"));
-
 export default function () {
-  const [showGuide, setShowGuide] = createSignal(false);
-
   return (
     <div class="about">
       <img class="about-logo" src="/logo/icon.svg" alt="ytify" />
       {t("about_description")}
-      <br />
-      <button
-        class="guideTrigger"
-        type="button"
-        aria-expanded={showGuide() ? "true" : "false"}
-        onClick={() => setShowGuide(!showGuide())}
-      >
-        {t("about_learn_more")}
-      </button>
-
-      <Show when={showGuide()}>
-        <EasyUsageGuide />
-      </Show>
       <br />
       <p>
         {t("about_support_project")}&nbsp;
@@ -67,6 +49,14 @@ export default function () {
 
         <a href="https://github.com/n-ce/ytify" target="_blank">
           [Github]
+        </a>
+
+        <a
+          href="https://github.com/n-ce/ytify#privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          [{t("community_privacy_link")}]
         </a>
       </span>
       <br />

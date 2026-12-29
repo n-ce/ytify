@@ -153,16 +153,6 @@ export default function () {
 
         <div class="topShelf-actions">
           <i
-            aria-label={t("player_more")}
-            class="ri-more-2-fill"
-            id="moreBtn"
-            onClick={() =>
-              setStore((s) => {
-                s.actionsMenu = store.player.stream;
-              })
-            }
-          />
-          <i
             aria-label={
               store.config.playerCompact ? "Expand player" : "Compact player"
             }

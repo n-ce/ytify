@@ -1,5 +1,6 @@
 import { For } from "solid-js";
 import { t } from "@stores";
+import "./About.css";
 
 const FEATURES: {
   icon: string;

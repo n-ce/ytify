@@ -35,6 +35,16 @@ The journey began with a frustration. As a regular user of NewPipe in 2021, I re
 
 ytify is an independent, unofficial client that is not affiliated with or endorsed by YouTube. All content, branding, and trademarks are the property of their respective owners; use of YouTube's services and audio streams is subject to the [YouTube Terms of Service](https://www.youtube.com/t/terms) and applicable copyright and intellectual property agreements.
 
+## Privacy
+
+ytify is open source and designed to stay lean and local-first. Here is the exact data handled by our hosted services and why:
+
+- **Service abuse protection**: If an IP abuses hosted endpoints, it is logged temporarily to enforce a block and removed once the abuse window expires.
+- **CloudSync (opt-in)**: When enabled, your library data (playlists, collections, preferences — no personal identity data) is stored on our server and automatically removed after 1 month of inactivity.
+- **Community Listening (opt-out)**: To reduce redundant Invidious requests and power the Community Listening feed, ytify shares minimal public stream extraction data (video ID, title, author, duration, proxy origin, compressed audio stream URL stubs, and URL-derived expiry timestamp) when playback succeeds via Invidious. You can opt out at any time from the Community tab. No listening history, playlists, Navidrome tracks, or local files are ever sent.
+  - **Retention**: Shared extractions are automatically pruned as soon as their stream URL expires (typically within 6 hours).
+  - **Fallback credit scorecard**: Each client generates an anonymous local contributor token (no account required). Submissions earn points stored against a hashed token so you can redeem credits on hosted fallback streams; no personal info is attached.
+
 ## Donations
 
 - **FIAT / UPI** `animesh.5383@waicici`

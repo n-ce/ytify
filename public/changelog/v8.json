@@ -1,0 +1,69 @@
+[
+  {
+    "version": "8.5.x",
+    "date": "2026-12-19",
+    "title": "ListenBrainz recommendations, tabbed Library hub & player backgrounds",
+    "changes": [
+      "Replaced Last.fm with ListenBrainz for similar audio recommendations.",
+      "Redesigned the Library hub with tabbed choice chips and modular shelves (Sub Feed, Cached, Discovery, Featured, Playlists, Albums).",
+      "Added 5 player background modes (Off, Frosted, Frosted Motion, Blurred, Blurred Motion) with notch/safe-area support.",
+      "Added an interactive Easy Usage Guide in the About view and fixed player keyboard shortcuts.",
+      "Added OPFS offline audio caching with an automatic Cached collection and configurable caching modes (Auto, On demand, Off).",
+      "Added SponsorBlock skipping for non-music segments (excluding Topic music tracks) and reliable drag-to-reorder handles.",
+      "Added collection link sharing and direct deep-linking support.",
+      "Fixed seek slider focus stickiness, premature text truncation, landscape album layouts, and Track metadata cleanup for Release-Topic tracks."
+    ]
+  },
+  {
+    "version": "8.4.x",
+    "date": "2026-08-28",
+    "title": "Dual-panel layout, synced lyrics & Listening Sessions",
+    "changes": [
+      "Introduced a dual-panel landscape layout with unified header navigation and dedicated List view.",
+      "Added synced lyrics powered by MLC and the am-lyrics player.",
+      "Added Listening Session prefetching to buffer queues for smoother uninterrupted playback and radio fallback.",
+      "Added local search inside List views and improved queue management.",
+      "Added automatic fallback handling for YouTube API layout changes and safer thumbnail loading."
+    ]
+  },
+  {
+    "version": "8.3.x",
+    "date": "2026-02-24",
+    "title": "CloudSync v5, persistent shuffle & author grouping",
+    "changes": [
+      "Upgraded CloudSync with smart delta syncing, conflict resolution, and safer multi-device hydration.",
+      "Added Persistent Shuffle and Author Grouping options in the Queue menu.",
+      "Improved MediaSession lock-screen controls and preserved queue context across reloads.",
+      "Added faster edge-backed search suggestions and dynamic streaming instance retry/fallback.",
+      "Added regional backend endpoints and connection status details on the About page."
+    ]
+  },
+  {
+    "version": "8.2.x",
+    "date": "2026-01-28",
+    "title": "Restored YouTube Music search",
+    "changes": [
+      "Migrated YouTube Music search to a dedicated backend route and restored reliable song, album, and artist search results.",
+      "Offloaded alternate source matching to keep client searches fast."
+    ]
+  },
+  {
+    "version": "8.1.x",
+    "date": "2026-01-12",
+    "title": "Library refactor & advanced queue controls",
+    "changes": [
+      "Rebuilt library storage and introduced stronger queue management controls.",
+      "Fixed playlist loading crashes caused by unavailable or malformed video entries."
+    ]
+  },
+  {
+    "version": "8.0.x",
+    "date": "2025-12-31",
+    "title": "Album API, smoother sync & overflow fixes",
+    "changes": [
+      "Added Album API support with improved artwork and metadata parsing.",
+      "Refined CloudSync login flow and background sync behavior.",
+      "Fixed saved search suggestions overflowing on smaller screens."
+    ]
+  }
+]

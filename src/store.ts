@@ -292,8 +292,20 @@ export async function updateLang() {
   return true;
 }
 
+function syncParamsFromLocation() {
+  if (typeof location === "undefined") return;
+  const fresh = new URLSearchParams(location.search);
+  for (const key of Array.from(params.keys())) {
+    params.delete(key);
+  }
+  fresh.forEach((value, key) => {
+    params.set(key, value);
+  });
+}
+
 function getCleanHref(targetFeature: MainFeature): string {
   if (typeof location === "undefined") return "";
+  syncParamsFromLocation();
   const url = new URL(location.href);
   url.searchParams.delete("library");
   url.searchParams.delete("navidrome");
@@ -312,23 +324,14 @@ function getCleanHref(targetFeature: MainFeature): string {
 }
 
 export function openSubView(feature: MainFeature) {
-  if (feature === "search") {
-    if (typeof history !== "undefined") {
-      history.replaceState(
-        { ...history.state, panel: null },
-        "",
-        getCleanHref("search"),
-      );
-    }
-    setStore((s) => {
-      s.nav.active = "search";
-    });
-    return;
-  }
   if (store.nav.active !== feature) {
     if (typeof history !== "undefined") {
       const href = getCleanHref(feature);
-      history.pushState({ panel: feature }, "", href);
+      history.pushState(
+        { panel: feature === "search" ? null : feature },
+        "",
+        href,
+      );
     }
     setStore((s) => {
       s.nav.active = feature;
@@ -355,23 +358,39 @@ export function closeSubView() {
 
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", (e) => {
-    if (e.state?.panel) {
-      params.delete("library");
-      params.delete("navidrome");
-      if (e.state.panel === "library") {
-        params.set("library", "");
-      } else if (e.state.panel === "navidrome") {
-        params.set("navidrome", "");
+    syncParamsFromLocation();
+    const panel: MainFeature =
+      e.state?.panel ||
+      (params.has("library")
+        ? "library"
+        : params.has("navidrome") && store.config.navidrome
+          ? "navidrome"
+          : "search");
+
+    setStore((s) => {
+      s.nav.active = panel;
+    });
+
+    if (panel === "list") {
+      const collection = params.get("collection");
+      const shared = params.get("si");
+      const listType = (
+        ["playlist", "channel", "artist", "album"] as const
+      ).find((k) => params.has(k));
+      if (shared) {
+        void import("@modules/library").then((m) =>
+          m.fetchCollection(shared, true, undefined, true),
+        );
+      } else if (collection) {
+        void import("@modules/library").then((m) =>
+          m.fetchCollection(collection, false, undefined, true),
+        );
+      } else if (listType) {
+        const listId = params.get(listType);
+        if (listId && listId !== store.list.id) {
+          void getList(listId, listType, false, true);
+        }
       }
-      setStore((s) => {
-        s.nav.active = e.state.panel;
-      });
-    } else {
-      params.delete("library");
-      params.delete("navidrome");
-      setStore((s) => {
-        s.nav.active = "search";
-      });
     }
   });
 }
@@ -398,7 +417,8 @@ const listParams: Params[] = [
   "si",
 ];
 
-export function updateParam(param: Params, value?: string) {
+export function updateParam(param: Params, value?: string, push = false) {
+  syncParamsFromLocation();
   if (value) {
     if (listParams.includes(param)) {
       listParams.forEach((p) => params.delete(p));
@@ -429,11 +449,20 @@ export function updateParam(param: Params, value?: string) {
   }
 
   if (typeof history !== "undefined" && typeof location !== "undefined") {
-    history.replaceState(
-      history.state || {},
-      "",
-      location.origin + location.pathname + (str && "?") + str,
-    );
+    const nextUrl =
+      location.origin +
+      location.pathname +
+      (str ? `?${str}` : "") +
+      location.hash;
+    if (push) {
+      history.pushState(
+        { ...(history.state || {}), panel: store.nav.active },
+        "",
+        nextUrl,
+      );
+    } else {
+      history.replaceState(history.state || {}, "", nextUrl);
+    }
   }
 }
 
@@ -583,8 +612,21 @@ createRoot(() => {
         m.updateMediaSessionPosition();
       });
 
-    const { stream } = store.player;
+    const { stream, proxy, data } = store.player;
     const { id } = stream;
+
+    if (
+      store.config.communityShare &&
+      id &&
+      !id.startsWith("nd:") &&
+      proxy &&
+      audio.src.startsWith(proxy) &&
+      "adaptiveFormats" in data
+    ) {
+      import("@modules/community").then((m) =>
+        m.submitCommunityStream(id, data as Invidious, audio.src),
+      );
+    }
 
     if (id && playCountedForTrackId !== id) {
       clearTimeout(historyTimeoutId);
@@ -1049,6 +1091,7 @@ export async function getList(
   id: string,
   type: "playlist" | "channel" | "album" | "artist",
   all?: boolean,
+  fromPopstate?: boolean,
 ) {
   if (id.startsWith("nd:")) {
     openSubView("list");
@@ -1057,6 +1100,7 @@ export async function getList(
     return loadNavidromeList(id);
   }
 
+  const prevListId = store.list.id;
   setStore((s) => {
     s.list.hasContinuation = false;
     s.list.isLoading = true;
@@ -1065,10 +1109,13 @@ export async function getList(
       s.list.type = "album";
     }
   });
-  openSubView("list");
+  if (!fromPopstate) {
+    if (!all) {
+      updateParam(type, id, store.nav.active === "list" && prevListId !== id);
+    }
+    openSubView("list");
+  }
   store.nav.list.ref?.scrollIntoView({ behavior: "smooth" });
-
-  if (!all) updateParam(type, id);
 
   // Special case for saved albums
   if (

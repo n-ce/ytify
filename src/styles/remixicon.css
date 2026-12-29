@@ -1,7 +1,7 @@
 /*
 * Auto-generated RemixIcon subset
-* Total icons: 75
-* Generated at: 2026-12-28T10:51:32.756Z
+* Total icons: 76
+* Generated at: 2026-12-29T10:47:50.290Z
 */
 
 @font-face {
@@ -284,6 +284,10 @@
 
 .ri-thunderstorms-fill:before {
   content: "\f208";
+}
+
+.ri-thunderstorms-line:before {
+  content: "\f209";
 }
 
 .ri-toggle-fill:before {

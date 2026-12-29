@@ -1,0 +1,53 @@
+[
+  {
+    "version": "5.12 – 5.15",
+    "date": "2023-07-25",
+    "title": "Volume control, shuffle, autoplay & search suggestions",
+    "changes": [
+      "Added in-player volume control, shuffle play, and removing individual items from the queue.",
+      "Added search suggestions, a persistent Piped instance selector, and a dedicated settings drawer.",
+      "Introduced random autoplay/AutoMusic with an autoplay queue UI and configurable autoplay depth.",
+      "Preserved your active track in a playlist across page reloads and improved Safari playback."
+    ]
+  },
+  {
+    "version": "5.0 – 5.11",
+    "date": "2023-04-27",
+    "title": "Subtitles, related streams & multi-instance Piped",
+    "changes": [
+      "Migrated to multiple Piped API instances with improved error reporting and buffering spinners.",
+      "Added subtitle support and related-stream discovery.",
+      "Added playlist and timestamp URL parameters plus track duration display in the player.",
+      "Added an in-app feedback button, WebP thumbnails, and a refreshed ytify logo."
+    ]
+  },
+  {
+    "version": "4.0 – 4.x",
+    "date": "2022-07-26",
+    "title": "Custom audio player, playback speed & theming",
+    "changes": [
+      "Built a custom HTML audio player with playback speed controls and a themed progress bar.",
+      "Introduced the dynamic theming system, immersive full-screen mode, and responsive WebP artwork.",
+      "Added a standalone 404 page and removed external CSS framework dependencies."
+    ]
+  },
+  {
+    "version": "2.0 – 3.0",
+    "date": "2022-03-20",
+    "title": "Dark mode, thumbnails, queueing & Firefox support",
+    "changes": [
+      "Added dark mode, thumbnail toggle setting, current track title display, and a queue count badge.",
+      "Added saved settings, clipboard/search-bar URL input, loop fixes, and initial Firefox compatibility.",
+      "Introduced icons, improved alert placement, and added responsive layouts."
+    ]
+  },
+  {
+    "version": "1.0 – 1.9",
+    "date": "2022-01-30",
+    "title": "The first ytify releases",
+    "changes": [
+      "Launched ytify as a lightweight PWA for streaming YouTube audio from pasted links.",
+      "Added native player controls (replacing Howler.js), HQ 128kbps mode, instructions, and automatic reload when a track finished."
+    ]
+  }
+]

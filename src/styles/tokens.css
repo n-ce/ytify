@@ -124,6 +124,7 @@
   --ease-elastic-in-out-3: cubic-bezier(0.5, -0.5, 0.1, 1.5);
 
   --animation-fade-out: fade-out 0.5s var(--ease-3);
+  --animation-view-enter: view-enter 0.22s var(--ease-3);
   --animation-slide-in-down: slide-in-down 0.5s var(--ease-3);
   --animation-slide-in-left: slide-in-left 0.5s var(--ease-3);
   --animation-slide-in-up: slide-in-up 0.5s var(--ease-3);
@@ -134,6 +135,13 @@
 @keyframes fade-out {
   to {
     opacity: 0;
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    translate: 0 6px;
   }
 }
 

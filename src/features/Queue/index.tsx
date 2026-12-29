@@ -1,6 +1,6 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import "./Queue.css";
-import { store, setStore, t, totalQueueDuration } from "@stores";
+import { store, setStore, t, totalQueueDuration, openSubView } from "@stores";
 import { shuffle } from "@utils";
 import List from "./List";
 import Dropdown from "./Dropdown";
@@ -74,7 +74,36 @@ export default function () {
         when={!store.queue.isLoading}
         fallback={<i class="ri-loader-3-line loading-spinner"></i>}
       >
-        <List removeMode={removeMode()} />
+        <Show
+          when={store.queue.list.length > 0}
+          fallback={
+            <div class="queue-empty card">
+              <i class="ri-order-play-fill" />
+              <p class="queue-empty-title">{t("queue_empty")}</p>
+              <p class="queue-empty-hint">{t("queue_empty_hint")}</p>
+              <div class="queue-empty-actions">
+                <button
+                  type="button"
+                  class="choice-chip"
+                  onClick={() => openSubView("search")}
+                >
+                  <i class="ri-search-2-line" />
+                  {t("nav_search")}
+                </button>
+                <button
+                  type="button"
+                  class="choice-chip"
+                  onClick={() => openSubView("library")}
+                >
+                  <i class="ri-archive-stack-line" />
+                  {t("nav_library")}
+                </button>
+              </div>
+            </div>
+          }
+        >
+          <List removeMode={removeMode()} />
+        </Show>
       </Show>
     </section>
   );

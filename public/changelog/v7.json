@@ -1,0 +1,60 @@
+[
+  {
+    "version": "7.x8",
+    "date": "2025-09-07",
+    "title": "Video queueing, CloudSync v2 & Listen Later upgrades",
+    "changes": [
+      "Added automatic playback of the next queued video when the current video finishes.",
+      "Upgraded CloudSync to v2 in Library and Settings.",
+      "Gave Listen Later full custom-collection editing controls and merged default collections into the main list.",
+      "Added dropdown menus to section headings, enforced Piped playback toggle, and restored fallback playback sources.",
+      "Saved volume level reliably across restarts and fixed backward compatibility for stored volume values.",
+      "Added Japanese, Turkish, French, and Russian translations via Weblate."
+    ]
+  },
+  {
+    "version": "7.7 – 7.8.7",
+    "date": "2025-02-27",
+    "title": "New primary domain & automatic music filtering",
+    "changes": [
+      "Moved ytify to its new primary domain (ytify.pp.ua).",
+      "Replaced the manual FilterYTM button with automatic filtering of music streams in upcoming feeds.",
+      "Filtered out members-only videos from channel listings and improved fallback error recovery.",
+      "Fixed Watch Video playback through fallback streams."
+    ]
+  },
+  {
+    "version": "7.5 – 7.6.7",
+    "date": "2025-01-22",
+    "title": "Smarter data fetching & audio reliability",
+    "changes": [
+      "Improved audio stream loading speed and reduced skips when switching tracks.",
+      "Added alternative audio source handling when primary streams are unavailable.",
+      "Defaulted to proxying streams only when required for faster direct playback.",
+      "Restored third-party music download link support."
+    ]
+  },
+  {
+    "version": "7.2 – 7.4.1",
+    "date": "2024-11-24",
+    "title": "PWA share action, custom theme colors & queue duplicates",
+    "changes": [
+      "Added a PWA Share Action setting (including direct download and auto-close after download).",
+      "Allowed duplicate items in the queue and added a 'View Artist' action for music items.",
+      "Added custom color theming and improved dynamic color extraction from thumbnails.",
+      "Added a debug console button in Settings and persisted volume level across restarts.",
+      "Fixed timeouts when loading large shared collections."
+    ]
+  },
+  {
+    "version": "7.0 – 7.1.0",
+    "date": "2024-07-14",
+    "title": "Major v7 release, HLS HQ & faster image proxy",
+    "changes": [
+      "Added high-quality HLS audio support and improved codec handling.",
+      "Added the 'Proxy Via Invidious' playback setting and switched collection share links to ?si=.",
+      "Switched to the faster wsrv.nl image proxy and fixed channel/playlist thumbnails in Library.",
+      "Retired Invidious API for playback while keeping it available for sorting searches by Time and Views."
+    ]
+  }
+]

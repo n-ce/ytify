@@ -1,5 +1,6 @@
 import {
   addToCollection,
+  CACHED_COLLECTION,
   getCollection,
   removeFromCollection,
 } from "@modules/library";
@@ -30,6 +31,10 @@ export default function () {
   const [isListenLater, setIsListenLater] = createSignal(() => {
     const id = store.actionsMenu?.id;
     return id ? getCollection("listenLater").includes(id) : false;
+  });
+  const [isCached, setIsCached] = createSignal(() => {
+    const id = store.actionsMenu?.id;
+    return id ? getCollection(CACHED_COLLECTION).includes(id) : false;
   });
   const [isViewingAuthor, setIsViewingAuthor] = createSignal(false);
   const [isViewingAlbum, setIsViewingAlbum] = createSignal(false);
@@ -77,6 +82,27 @@ export default function () {
                 }
               }}
             ></i>
+            <Show when={store.config.cachingMode !== "off"}>
+              <i
+                aria-label={t("hub_cached")}
+                aria-pressed={isCached() ? "true" : "false"}
+                class={[
+                  isCached()
+                    ? "ri-thunderstorms-fill"
+                    : "ri-thunderstorms-line",
+                ]}
+                onClick={() => {
+                  const { actionsMenu } = store;
+                  if (actionsMenu) {
+                    if (isCached())
+                      removeFromCollection(CACHED_COLLECTION, [actionsMenu.id]);
+                    else addToCollection(CACHED_COLLECTION, [actionsMenu]);
+
+                    setIsCached(!isCached());
+                  }
+                }}
+              />
+            </Show>
             <i aria-label={t("collection_selector_add_to")}>
               <CollectionSelector
                 close={closeDialog}

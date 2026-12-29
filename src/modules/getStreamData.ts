@@ -2,6 +2,7 @@ import { store, setStore } from "@stores";
 import { normalizeInstanceUrl } from "@config";
 import { shuffle } from "@utils";
 import { streamCache } from "./audioCache";
+import { lookupCommunityStream } from "./community";
 
 const INSTANCES = [
   "https://invidious.f5.si",
@@ -68,6 +69,12 @@ export default async function (
         console.error(`Custom Invidious instance ${custom} failed:`, e);
         return undefined;
       }
+    }
+
+    // 0. Try shared community extraction cache (O(1) local index check first)
+    const shared = await lookupCommunityStream(id, signal, excludeProxies);
+    if (shared) {
+      return shared;
     }
 
     // 1. Try current proxy first if available and not excluded

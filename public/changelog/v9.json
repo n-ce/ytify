@@ -1,0 +1,112 @@
+[
+  {
+    "version": "9.2-RefreshPack0",
+    "date": "2026-12-29",
+    "title": "Home hub, Community Listening, changelog & smoother transitions",
+    "changes": [
+      "Renamed Search to Home with About, Easy Usage Guide, Changelog, and Community chips.",
+      "Added an era-based Changelog accordion (v1–5 through v9) loaded from local JSON files.",
+      "Added Community Listening: shared Invidious extraction cache with diff-compressed audio URL stubs, URL-derived expiry pruning, L2 playback lookup, opt-out toggle in Settings, and HMAC-backed credits.",
+      "Added a Privacy section to README.md linked from About.",
+      "Merged the search bar and filter chips into a unified container on wide layouts and moved Songs and Albums left of Artists.",
+      "Hidden the left player panel by default when no ?s=, ?nd=, or active playback is present.",
+      "Added an empty state to Queue with quick Home and Library actions.",
+      "Removed the redundant 3-dot button from the player and expanded lyrics edge-to-edge in both portrait and landscape.",
+      "Added a Cached outline/fill toggle to the Actions Menu and centered the Collection Selector.",
+      "Added lightweight, zero-JS layout animations respecting prefers-reduced-motion while keeping headers static.",
+      "Fixed Settings toggle switches desyncing on click (Navidrome, Custom Invidious, and others) and improved Back/Forward list history and query-param syncing."
+    ]
+  },
+  {
+    "version": "9.1-RefreshPack3",
+    "date": "2026-12-28",
+    "title": "Compact side-rail player, fullscreen video & cleaner lyrics",
+    "changes": [
+      "Added a collapsible vertical side-rail player (also activates automatically on narrow landscape screens) with artwork, centered controls, grouped menu/speed/volume controls, click-to-expand, and a now-playing button in the header.",
+      "Added Fit/Fill aspect toggle and Fullscreen support (with iOS Safari fallback) to the video player.",
+      "Kept background audio playing when switching tabs or minimizing, and automatically re-synced video when you return.",
+      "Fixed SponsorBlock skips in video mode so the video seeks along with the audio instead of snapping back.",
+      "Improved lyrics with full-width landscape typography, top/bottom fade masks, transparent background when player backgrounds are off, and frosted blur when active.",
+      "Clicking the title in the player now opens the Actions Menu.",
+      "Fixed subtitle selection collisions by matching captions by URL instead of language code.",
+      "Wrapped search filter chips onto multiple lines instead of forcing horizontal scrolling, and scrolled the active view into place when rotating between landscape and portrait."
+    ]
+  },
+  {
+    "version": "9.1-RefreshPack2",
+    "date": "2026-12-28",
+    "title": "Custom Invidious instance, smarter radio & persistent stream cache",
+    "changes": [
+      "Added a Custom Invidious Instance setting under Settings > Plugins with Test & Save, Clear, and mixed-content warnings; when set, playback, search, and radio use it exclusively.",
+      "Saved resolved stream links in persistent local storage until they expire, avoiding redundant lookups across reloads.",
+      "Fixed shared ?s= and ?nd= links opening blank on initial load when Save Progress is turned off.",
+      "Improved radio reliability with shuffled healthy instances and Topic-track matching when starting radio from a Topic audio item.",
+      "Improved song search by running dual queries, excluding live streams, prioritizing Topic and Art Track matches, and grouping results by artist.",
+      "Fixed search filter chip clicks reading an outdated query after editing or clearing the search bar.",
+      "Added inline HTTPS setup hints (Tailscale and Caddy) for connecting to local HTTP Navidrome servers."
+    ]
+  },
+  {
+    "version": "9.1-RefreshPack1",
+    "date": "2026-12-27",
+    "title": "Direct Navidrome links, audio downloads & queue artwork",
+    "changes": [
+      "Added shareable ?nd= links to open Navidrome items directly.",
+      "Added a Download Audio action to save playable audio files from the actions menu.",
+      "Added artwork display in the Queue and persisted your selected filter chips.",
+      "Updated the Navidrome view and settings with smoother controls and refreshed project documentation."
+    ]
+  },
+  {
+    "version": "9.1-RefreshPack0",
+    "date": "2026-12-27",
+    "title": "Self-hosted Navidrome plugin, synced lyrics & clickable authors",
+    "changes": [
+      "Added a built-in Navidrome (Subsonic) plugin with local library indexing, albums, artists, playlists, genres, favorites, history, hi-res filtering, bitrate/format controls, codec badges, and scrobbling.",
+      "Upgraded lyrics with multi-provider lookup (LRCLIB search with Karalyr fallback), plain-text lyrics fallback, in-memory caching, and click-to-seek on synced lines.",
+      "Made artist/channel names clickable in both the Player and stream items to jump straight to their page.",
+      "Added album search support via edge routing and tightened similarity matching when queueing related audio."
+    ]
+  },
+  {
+    "version": "9.0-RefreshPack4",
+    "date": "2026-12-26",
+    "title": "Persistent playback progress & video/stream reliability",
+    "changes": [
+      "Saved playback progress timestamps across reloads for 7 days when Save Progress is enabled, clearing them automatically when an audio item finishes.",
+      "Fixed multiple video playback issues including keyboard play/pause and seeking, audio warm-up on start, quality selection, A/V drift clamping, and caption styling.",
+      "Hardened playback error recovery with smarter abort handling and proxy failover.",
+      "Fixed opening ?collection=history directly on a cold load.",
+      "Standardized ?s=<id> stream share links and refreshed the About page logo."
+    ]
+  },
+  {
+    "version": "9.0-RefreshPack3",
+    "date": "2026-12-23",
+    "title": "Invidious search failover & accessible choice chips",
+    "changes": [
+      "Moved YouTube and song/artist search to browser-direct Invidious failover, filtering out Shorts and Mixes and supporting client-side sort by upload date or views.",
+      "Converted search filters into accessible choice chips with a tighter search bar layout.",
+      "Fixed search and list sorting responsiveness, keyboard navigation, and older thumbnail 404s by falling back to JPG thumbnails.",
+      "Stopped playback history from auto-opening, prevented service worker reload loops in incognito windows, and improved mobile filter chip layout."
+    ]
+  },
+  {
+    "version": "9.0-RefreshPack2",
+    "date": "2026-12-22",
+    "title": "Local IndexedDB library & shared CloudSync tracks",
+    "changes": [
+      "Moved track metadata storage into a faster local IndexedDB store with shared track support for CloudSync.",
+      "Fixed local library search so results refresh immediately after IndexedDB hydration."
+    ]
+  },
+  {
+    "version": "9.0-Refresh",
+    "date": "2026-12-22",
+    "title": "Faster core, new logo & refreshed PWA",
+    "changes": [
+      "Upgraded the app core to Solid 2.0 with a unified reactive state store and smoother persistence across restarts.",
+      "Introduced a new custom PWA service worker, refreshed logo assets, and updated Indonesian and community translations."
+    ]
+  }
+]

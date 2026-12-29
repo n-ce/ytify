@@ -238,11 +238,20 @@ export default function App() {
     };
   });
 
+  const hasActiveTrack = () =>
+    Boolean(
+      store.player.stream.id ||
+      store.player.playbackState !== "none" ||
+      params.get("s") ||
+      params.get("nd"),
+    );
+
   return (
     <>
       <main
         ref={mainRef}
         class={{
+          "player-empty": !hasActiveTrack(),
           "player-closed": isPortrait() && !store.nav.player.state,
           "player-compact":
             !isPortrait() &&

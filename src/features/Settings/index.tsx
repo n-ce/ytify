@@ -55,31 +55,25 @@ export default function () {
     name: string;
     checked: boolean;
     onClick: (e: MouseEvent) => void;
-  }) => {
-    const [checked, setChecked] = createSignal(props.checked);
-
-    return (
-      <span
-        role="checkbox"
-        aria-checked={checked() ? "true" : "false"}
-        tabindex="0"
-        onClick={(e) => {
-          props.onClick(e);
-          setChecked(props.checked);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === " " || e.key === "Enter") {
-            e.preventDefault();
-            props.onClick(e as unknown as MouseEvent);
-            setChecked(!props.checked);
-          }
-        }}
-      >
-        <label>{t(props.name as TranslationKeys)}</label>
-        <i class={checked() ? "ri-toggle-fill" : "ri-toggle-line"}></i>
-      </span>
-    );
-  };
+  }) => (
+    <span
+      role="checkbox"
+      aria-checked={props.checked ? "true" : "false"}
+      tabindex="0"
+      onClick={(e) => {
+        props.onClick(e);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          props.onClick(e as unknown as MouseEvent);
+        }
+      }}
+    >
+      <label>{t(props.name as TranslationKeys)}</label>
+      <i class={props.checked ? "ri-toggle-fill" : "ri-toggle-line"} />
+    </span>
+  );
 
   return (
     <section ref={settingsSection} class="settingsSection">
@@ -296,6 +290,14 @@ export default function () {
           <option value="light">{t("settings_theming_scheme_light")}</option>
           <option value="dark">{t("settings_theming_scheme_dark")}</option>
         </Selector>
+
+        <Toggle
+          name="community_share_label"
+          checked={Boolean(store.config.communityShare)}
+          onClick={() => {
+            setConfig("communityShare", !store.config.communityShare);
+          }}
+        />
 
         {/* Plugins */}
         <Toggle

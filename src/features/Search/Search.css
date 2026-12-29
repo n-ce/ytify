@@ -1,4 +1,58 @@
 .search {
+  .searchDock {
+    container-type: inline-size;
+    position: relative;
+    z-index: 5;
+    margin-bottom: var(--size-4);
+
+    .searchFilters {
+      margin-bottom: 0;
+    }
+
+    @container (min-width: 42rem) {
+      > .superInputContainer,
+      > .searchFilters {
+        background-color: var(--onBg);
+        border: var(--border);
+        margin-bottom: 0;
+      }
+
+      > .superInputContainer {
+        position: relative;
+        top: 0;
+        border-bottom: 1px solid
+          color-mix(in srgb, var(--borderColor), transparent 55%);
+        border-radius: var(--roundness) var(--roundness) 0 0;
+
+        &:has(.suggestions li) {
+          --inputround: var(--roundness) var(--roundness) 0 0;
+        }
+      }
+
+      > .searchFilters {
+        flex-wrap: nowrap;
+        justify-content: space-between;
+        gap: 0;
+        padding: var(--size-1);
+        border-top: none;
+        border-radius: 0 0 var(--roundness) var(--roundness);
+
+        .filterChip {
+          flex: 1 1 0;
+          text-align: center;
+          border: none;
+          border-radius: calc(var(--roundness) * 0.75);
+          background-color: transparent;
+        }
+
+        .filterChip.active {
+          background-color: var(--text);
+          color: var(--bg);
+        }
+      }
+    }
+  }
+
   .superInputContainer {
     --inputround: var(--roundness);
 
@@ -141,5 +195,121 @@
     }
 
     margin-bottom: var(--size-fluid-6);
+  }
+
+  .homeTabs {
+    margin-bottom: var(--size-3);
+  }
+
+  .homeTabPanel {
+    margin-bottom: var(--size-fluid-6);
+
+    .communityMeta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--size-3);
+      margin: 0 0 var(--size-2);
+      font-size: var(--font-size-0);
+      opacity: 0.85;
+    }
+
+    .changelogAccordion {
+      display: flex;
+      flex-direction: column;
+      gap: var(--size-2);
+    }
+
+    .changelogEra {
+      display: flex;
+      flex-direction: column;
+      gap: var(--size-2);
+
+      .changelogEraHeader {
+        display: flex;
+        align-items: center;
+        gap: var(--size-2);
+        width: 100%;
+        padding: var(--size-2) var(--size-3);
+        background-color: var(--onBg);
+        border: var(--border);
+        border-radius: var(--roundness);
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
+        text-align: left;
+
+        &:hover {
+          opacity: 0.92;
+        }
+      }
+
+      .changelogEraTitle {
+        font-weight: var(--font-weight-6);
+        font-size: var(--font-size-1);
+      }
+
+      .changelogEraSubtitle {
+        opacity: 0.65;
+        margin-right: auto;
+      }
+
+      .changelogEraChevron {
+        transition: transform 0.18s ease;
+        opacity: 0.75;
+      }
+
+      &.open .changelogEraChevron {
+        transform: rotate(90deg);
+      }
+    }
+
+    .changelogList {
+      display: flex;
+      flex-direction: column;
+      gap: var(--size-3);
+      padding-bottom: var(--size-1);
+
+      .changelogEntry > div {
+        display: flex;
+        flex-direction: column;
+        gap: var(--size-1);
+        padding: var(--size-3);
+      }
+
+      .changelogEntryHead {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--size-2);
+        flex-wrap: wrap;
+      }
+
+      .changelogTitle {
+        font-weight: var(--font-weight-6);
+        font-size: var(--font-size-1);
+      }
+
+      .changelogDate {
+        opacity: 0.7;
+      }
+
+      .changelogHeadline {
+        margin: 0;
+        font-size: var(--font-size-0);
+        font-weight: var(--font-weight-5);
+        opacity: 0.95;
+      }
+
+      .changelogBody {
+        font-size: var(--font-size-0);
+        margin: var(--size-1) 0 0;
+        padding-left: var(--size-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--size-1);
+        opacity: 0.88;
+      }
+    }
   }
 }

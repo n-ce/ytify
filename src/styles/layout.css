@@ -345,8 +345,9 @@ main {
     overflow: hidden;
   }
 
-  /* Album page owns the full width; the player panel is hidden. */
-  main:has(#listSection.album-section) {
+  /* Album page or idle player (no ?s= / no active track): hide left panel. */
+  main:has(#listSection.album-section),
+  main.player-empty {
     > .left-panel {
       display: none !important;
     }
@@ -446,23 +447,6 @@ main {
         .topShelf-actions {
           display: contents;
         }
-
-        #moreBtn {
-          position: absolute;
-          bottom: calc(var(--size-2) + 88px + var(--size-1) * 2);
-          left: 50%;
-          transform: translateX(-50%);
-          width: 44px;
-          height: 36px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: var(--font-size-3);
-          margin: 0;
-          padding: 0;
-          z-index: 4;
-          cursor: pointer;
-        }
       }
 
       article {
@@ -535,17 +519,9 @@ main {
         flex: 1 0 auto;
         justify-content: flex-start;
 
-        /* Reserve vertical slot directly above #playSpeed for #moreBtn */
-        &::after {
-          content: "";
-          order: 9;
-          height: 36px;
-          margin-top: auto;
-          flex-shrink: 0;
-        }
-
         #playSpeed {
           order: 10;
+          margin-top: auto;
           padding-top: 0;
         }
 
@@ -743,5 +719,40 @@ dialog {
 
   &::backdrop {
     background: none;
+  }
+}
+
+/* --- Native Layout Change Animations (zero JS, respects reduced motion) --- */
+@media (prefers-reduced-motion: no-preference) {
+  .left-panel,
+  .right-panel {
+    transition:
+      flex 0.28s var(--ease-3),
+      width 0.28s var(--ease-3),
+      opacity 0.22s var(--ease-3);
+  }
+
+  .right-panel-content > section > :not(header) {
+    animation: var(--animation-view-enter);
+  }
+
+  .homeTabPanel,
+  .about,
+  .usageGuide,
+  .collection-list,
+  .subfeed-list,
+  .fallback-card {
+    animation: view-enter 0.18s var(--ease-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

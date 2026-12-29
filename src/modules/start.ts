@@ -26,10 +26,18 @@ export default async function () {
     if (id) {
       if (type === "s") {
         params.set("s", id);
-        history.replaceState({}, "", `/?s=${id}`);
+        history.replaceState(
+          history.state || {},
+          "",
+          `/?${params.toString()}${location.hash}`,
+        );
       } else if (["album", "artist", "channel", "playlist"].includes(type)) {
         params.set(type, id);
-        history.replaceState({}, "", `/?${type}=${id}`);
+        history.replaceState(
+          history.state || {},
+          "",
+          `/?${params.toString()}${location.hash}`,
+        );
       }
     }
   }

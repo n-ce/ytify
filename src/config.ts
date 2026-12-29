@@ -106,6 +106,7 @@ const createDefaultConfig = () => ({
   sponsorblock: false,
   navidrome: false,
   invidiousInstance: "",
+  communityShare: true,
 });
 
 export type AppConfig = ReturnType<typeof createDefaultConfig>;

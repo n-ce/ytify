@@ -55,3 +55,40 @@
 #queuelist {
   margin-bottom: var(--size-fluid-6);
 }
+
+.queue-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-2);
+  margin: var(--size-6) auto;
+  padding: var(--size-6) var(--size-4);
+  max-width: 24rem;
+  text-align: center;
+
+  > i {
+    font-size: var(--font-size-6);
+    opacity: 0.45;
+  }
+
+  .queue-empty-title {
+    margin: 0;
+    font-size: var(--font-size-2);
+    font-weight: var(--font-weight-6);
+  }
+
+  .queue-empty-hint {
+    margin: 0;
+    font-size: var(--font-size-0);
+    opacity: 0.72;
+  }
+
+  .queue-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--size-2);
+    margin-top: var(--size-2);
+  }
+}

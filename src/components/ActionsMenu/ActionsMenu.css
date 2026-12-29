@@ -126,7 +126,6 @@
     box-sizing: border-box;
 
     i {
-      max-width: 34%;
       text-align: center;
       flex: 1;
       font-style: inherit !important;
@@ -136,11 +135,15 @@
 
       select {
         appearance: none;
+        width: 100%;
         margin: 0 !important;
         padding: 0 !important;
-        max-width: 100%;
-        text-align: right;
+        border: none;
+        background: transparent;
+        text-align: center;
+        text-align-last: center;
         color: inherit !important;
+        cursor: pointer;
       }
     }
   }

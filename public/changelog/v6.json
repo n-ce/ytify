@@ -1,0 +1,46 @@
+[
+  {
+    "version": "6.8 – 6.9.4",
+    "date": "2024-05-01",
+    "title": "Reverse navigation, Ctrl+K shortcut & Featured Playlists",
+    "changes": [
+      "Added the Ctrl+K keyboard shortcut to jump directly to the search bar and removed the separate Search button.",
+      "Replaced portrait-only bottom navigation with Reverse Navigation across both portrait and landscape layouts.",
+      "Renamed Community Highlights to Featured Playlists and improved long changelog display.",
+      "Fixed duplicate search results when sorting by time, YouTube Music search crashes, and playlist/library thumbnails."
+    ]
+  },
+  {
+    "version": "6.5 – 6.7",
+    "date": "2024-02-07",
+    "title": "Listen Later, history toggle, custom instances & notifications",
+    "changes": [
+      "Added Listen Later to the Library and a 'Store History' toggle in Settings.",
+      "Added a three-state volume control and clickable stream/list items.",
+      "Added custom API instances, startup default tab and default search filter settings, and direct channel/playlist URLs.",
+      "Added in-app update notifications and improved MediaSession playback state reporting.",
+      "Added support for channel thumbnails inside Library and Queue."
+    ]
+  },
+  {
+    "version": "6.3 – 6.4",
+    "date": "2023-11-03",
+    "title": "Library, channels & automatic scroll loading",
+    "changes": [
+      "Introduced the local Library with favorites, collections, playlist renaming, and enqueue actions.",
+      "Added full YouTube channel support and automatic infinite scrolling in place of the Load More button.",
+      "Added prompts when app updates are available and improved download filenames.",
+      "Automatically skipped unavailable streams and short clips (<100s) when building discovery suggestions."
+    ]
+  },
+  {
+    "version": "6.0 – 6.2",
+    "date": "2023-10-05",
+    "title": "Complete v6 rebuild, downloads & sort by time",
+    "changes": [
+      "Launched the redesigned v6 web app with synced search URL routing and instant PWA playback.",
+      "Added audio download support and sorting search results by upload time.",
+      "Brought back subtitles, improved playlist actions, and refined dynamic theme color extraction."
+    ]
+  }
+]
