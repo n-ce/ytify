@@ -9,7 +9,7 @@ export interface ChoiceChipOption<T extends string = string> {
 
 export interface ChoiceChipsProps<T extends string = string> {
   options: ChoiceChipOption<T>[];
-  value: T;
+  value: T | null;
   onSelect: (value: T) => void;
   name?: string;
   ariaLabel?: string;

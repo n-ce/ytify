@@ -64,6 +64,17 @@ export default function () {
       store.search.results.length > 0,
     );
 
+  const handleSelectTab = (tab: HomeTab) => {
+    setHomeTab(tab);
+    if (isSearching()) {
+      setStore((s) => {
+        s.search.query = "";
+        s.search.results = [];
+        s.search.isLoading = false;
+      });
+    }
+  };
+
   return (
     <section class="search" ref={searchRef}>
       <header class="sticky-bar">
@@ -78,30 +89,29 @@ export default function () {
         <Filters />
       </div>
 
+      <ChoiceChips
+        class="homeTabs"
+        options={homeTabs()}
+        value={isSearching() ? null : homeTab()}
+        onSelect={handleSelectTab}
+        name="home-tabs"
+        ariaLabel={t("nav_search")}
+      />
+
       <Show
         when={isSearching()}
         fallback={
-          <>
-            <ChoiceChips
-              class="homeTabs"
-              options={homeTabs()}
-              value={homeTab()}
-              onSelect={setHomeTab}
-              name="home-tabs"
-              ariaLabel={t("nav_search")}
-            />
-            <Switch fallback={<About />}>
-              <Match when={homeTab() === "guide"}>
-                <EasyUsageGuide />
-              </Match>
-              <Match when={homeTab() === "changelog"}>
-                <Changelog />
-              </Match>
-              <Match when={homeTab() === "community"}>
-                <Community />
-              </Match>
-            </Switch>
-          </>
+          <Switch fallback={<About />}>
+            <Match when={homeTab() === "guide"}>
+              <EasyUsageGuide />
+            </Match>
+            <Match when={homeTab() === "changelog"}>
+              <Changelog />
+            </Match>
+            <Match when={homeTab() === "community"}>
+              <Community />
+            </Match>
+          </Switch>
         }
       >
         <Results />
