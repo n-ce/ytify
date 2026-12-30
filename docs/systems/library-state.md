@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provide a flexible, user-managed library of tracks organized into collections with cloud sync, URL parameter-driven view routing, and consolidated editorial/artist shelves.
+Provide a local-first, user-managed library of audio items organized into collections, backed by synchronous `localStorage` ID arrays + lightweight headers, IndexedDB track metadata (`idb_catalog`), OPFS offline audio (`opus_cache/`), and CloudSync v2.
 
 ---
 
@@ -10,161 +10,59 @@ Provide a flexible, user-managed library of tracks organized into collections wi
 
 ### REQ-LC-001: Built-in Collections
 
-The system MUST provide 10 built-in collections with specific behaviors.
+| Collection    | Source                           | Behavior                                     |
+| :------------ | :------------------------------- | :------------------------------------------- |
+| `history`     | Auto on play (`config.history`)  | Prepend, capped at **1,000** client & server |
+| `favorites`   | User action                      | Prepend                                      |
+| `liked`       | User action                      | Prepend                                      |
+| `listenLater` | User action                      | Append                                       |
+| `channels`    | Subscriptions                    | `Channel[]` headers (`localStorage`)         |
+| `playlists`   | Saved playlists                  | `Playlist[]` headers (`localStorage`)        |
+| `albums`      | Saved albums                     | `Album[]` headers (`localStorage`)           |
+| `cached`      | `cachingMode` `auto`/`on-demand` | OPFS-backed, smart eviction, device-local    |
+| custom        | User created                     | Append (sortable in UI)                      |
 
-| Collection  | Source                        | Behavior                       |
-| ----------- | ----------------------------- | ------------------------------ |
-| history     | Auto on play (config.history) | Prepend, max 1000              |
-| favorites   | User action                   | Prepend                        |
-| liked       | YouTube "Liked" sync          | Prepend                        |
-| listenLater | User action                   | Append                         |
-| channels    | Subscriptions                 | Channel objects                |
-| playlists   | YouTube playlists             | Playlist objects               |
-| albums      | Saved albums                  | Album objects                  |
-| cached      | Cache mode `auto`/`on-demand` | OPFS-backed, LRU, device-local |
-| discovery   | "For You" algorithm           | Frequency-ranked, virtual      |
-| custom      | User created                  | Append                         |
+`cached` is a pseudo-collection excluded from `getCollectionsKeys()` and CloudSync v2. The legacy virtual `discovery` pseudo-collection and Library `Featured` tab were removed (replaced by the dedicated `Discover` top-level view at `?discover`).
 
-`cached` and `discovery` are pseudo-collections: they are excluded from
-`getCollectionsKeys()` and render from their own entries. See
-`docs/systems/offline-opfs.md` (REQ-CCH-002).
+### REQ-LC-002: Storage Split & Track Metadata
 
-### REQ-LC-002: Collection CRUD
+- **`localStorage`**: `library_<name>` holds `string[]` ID lists; `library_channels` / `library_playlists` / `library_albums` hold `ListItem[]` headers; `library_meta` holds local UI sort timestamps only (no longer used for sync conflict math).
+- **IndexedDB (`idb_catalog` / `tracks`)**: Holds canonicalized `TrackItem` objects (`id`, `title`, `author`, `authorId`, `duration`, `modified`, optional `img`, `albumId`, `albumTitle`) plus device-local `playCount` and `lastPlayed` fields for smart OPFS eviction. Mirrored synchronously in `memoryTracks` `Map`.
 
-The system MUST support full CRUD for custom collections.
+### REQ-LC-003: Collection CRUD & Track Reference Counting
 
-- **Create**: Unique name validation
-- **Read**: `getCollection(name) -> string[]`
-- **Update**: `addToCollection`, `removeFromCollection`
-- **Delete**: `deleteCollection` (cleans orphan tracks)
-- **Rename**: `renameCollection` (updates references)
+- **Create / Read / Update / Delete / Rename**: Full CRUD in [library.ts](file:///C:/Users/Animesh/Documents/ytify/src/modules/library.ts).
+- **Reference counting**: `getReferencedTrackIds()` unions all synced collections plus `library_cached` before pruning orphan metadata from IndexedDB.
+- **Rename**: Emits atomic `delete(oldName)` + `replace(newName, ids)` to CloudSync v2 (no ghost collections).
+- **Drag-and-drop reorder**: [Results.tsx](file:///C:/Users/Animesh/Documents/ytify/src/features/List/Results.tsx) calls `recordCollectionReplace()`.
 
-### REQ-LC-003: Track Management
+### REQ-LC-004: Library Cleansing & Backup
 
-The system MUST manage track references across collections.
+- **`cleanseLibraryData()`**: Guarded by `isTrackStoreInitialized()` (never prunes before IDB hydration). Preserves `img`, `albumId`, `albumTitle`, `playCount`, and `lastPlayed`. Writes incrementally via `putTracks()` / `deleteTracks()`.
+- **`exportLibrary()`**: Exports `localStorage` `library_*` keys (excluding `cached`) **plus** `tracks: getTracksMap()` from IndexedDB.
+- **`importLibrary()`**: Restores collections + `tracks` via `replaceAllTracks()` and resets the CloudSync cursor (`resetSyncCursor()`).
+- **`cleanLibrary()`**: Removes `library*` keys, awaits `clearTracks()` and `clearOpusCache()`, and calls `resetSyncCursor()`.
 
-- **Deduplication**: Single track object in `library_tracks`, referenced by ID
-- **Reference counting**: Track deleted only when no collection references it
-- **Modified timestamp**: Updated on every add/remove
-- **Sync trigger**: `metaUpdater` calls `scheduleSync()`
+### REQ-LC-005: CloudSync v2 Integration
 
-### REQ-LC-004: Sorting & Pagination
+- Mutations batch op recording outside loops via `recordCollectionOp`, `recordCollectionRename`, `recordListOp`, and `recordTrackUpdates` in [cloudSync.ts](file:///C:/Users/Animesh/Documents/ytify/src/modules/cloudSync.ts).
+- See [cloud-sync.md](file:///C:/Users/Animesh/Documents/ytify/docs/systems/cloud-sync.md) for the full v2 protocol and scheduling rules.
 
-The system MUST support configurable sorting and pagination.
+### REQ-LC-006: Library Hub Tabs & URL Flag
 
-- **Sort by**: `modified`, `name`, `artist`, `duration`
-- **Sort order**: `asc`, `desc`
-- **Reserved collections**: `history`, `favorites`, `liked`, `listenLater` always use `modified desc`
-- **Pagination**: 20 items/page, `IntersectionObserver` for more
-
-### REQ-LC-005: Shared Collections
-
-The system MUST support sharing collections via short ID.
-
-- **Generate**: Short ID (`ss/` endpoint)
-- **Access**: `/ss/{id}` -> fetches shared data
-- **Display**: Read-only view with "Save to library" option
-- **Expiry**: Not implemented (future)
-
-### REQ-LC-006: Library Cleansing
-
-The system MUST provide maintenance operations.
-
-- **Orphan tracks**: Remove tracks not in any collection
-- **Invalid refs**: Remove collection entries pointing to missing tracks
-- **Schema cleanup**: Strip extra properties from track objects
-- **Deprecated keys**: Remove legacy `frequently_played` and V1 `library` blob data
-- **Trigger**: Manual (dev tools) or on version bump
-
-### REQ-LC-007: Cloud Sync Integration
-
-The system MUST integrate with cloud sync for all mutations.
-
-- **Add track**: `syncLibrary("add", id)`
-- **Remove track**: `syncLibrary("remove", id)`
-- **Collection change**: `metaUpdater(name)` -> `scheduleSync()`
-- **Dirty tracking**: `dbsync_dirty_tracks`, `dbsync_dirty_collections`
-
-### REQ-LC-008: URL Routing & Navigation Flag
-
-The Library view is controlled by a URL boolean flag:
-
-- **Flag Format**: Pure boolean query flag `?library` (never with `=`).
-- **Activation**: Presenting `?library` in the URL mounts the Library feature view.
-- **Navigation Cleanup**: Whenever the user navigates away from the Library (such as entering search, clicking search suggestions, or navigating to another page/view), `library` is strictly stripped from URL query parameters via `url.searchParams.delete("library")` to prevent invalid hybrid states (e.g. `/search?q=foo&library`).
-
-### REQ-LC-009: Library Shelves & Modularity
-
-The Library view is a single-select tabbed hub. The local search bar is followed
-by a radio chip row (`ChoiceChips`) and exactly one shelf is rendered at a time:
-
-- **Tabs**:
-  - `quickAccess`: Built-in collections (`history`, `favorites`, `liked`,
-    `listenLater`) plus `cached` and `discovery` when enabled.
-  - `myCollections`: User-created collections only. The chip is hidden when no
-    custom collections exist.
-  - `subfeed`: `SubFeed.tsx` — wrapped channel carousel plus a vertical,
-    recently-released audio list.
-  - `featured`: Consolidated recommendations shelf (`Featured.tsx`).
-  - `playlists`: User-saved and created playlists. Hidden when empty.
-  - `albums`: Saved albums. Hidden when empty.
-- **Visibility**: `config.librarySections` still drives whether `subfeed`,
-  `featured`, `cached`, `discovery` and the reserved collections appear.
-- **Persistence**: The selected tab is stored in `config.libraryTab`. If a
-  persisted tab becomes unavailable, the hub falls back to `quickAccess`.
-- **Ordering**: A sort toggle sits immediately left of the chips and persists
-  `config.librarySort`:
-  - `modified` (default): collections by `library_meta` timestamp descending;
-    playlists/albums newest-saved first.
-  - `name`: ascending alphabetical.
-- **Search override**: While the local search has text, the tab chips and shelf
-  content are hidden and only matching tracks are shown.
-- **Retired Shelves**: The legacy `Gallery.tsx` view and `gallery` config toggle have been completely removed.
-
-### REQ-LC-010: Featured Shelf Consolidation & Favorites Coupling
-
-- **Unified `/api/featured` Backend**:
-  - Populates both **Featured Playlists** (Moods & Genres official + artist `Featured on` playlists) and **Community Playlists** in a single network round-trip.
-  - Both the Library hub and the Favorites artist carousel share `rankFavoriteArtists()` (`src/utils.ts`): favorites-only, at least two tracks per artist, top 10 in collection order. The same ordered artist IDs are sent to `/api/featured`.
-- **Favorites Shelf Coupling**:
-  - The Artist carousel is a lazily imported component (`src/features/List/ArtistCarousel.tsx`) rendered by `src/features/List/index.tsx` only for the `favorites` collection.
-  - It is strictly coupled to `config.librarySections().featured`. When that is false or toggled off, the carousel is unmounted and all artist channel network queries are skipped.
-
----
-
-## Completeness Criteria
-
-| Criterion                                                      | Status |
-| -------------------------------------------------------------- | ------ |
-| All 10 built-in collections work                               | ✅     |
-| Custom CRUD operations work                                    | ✅     |
-| Track deduplication correct                                    | ✅     |
-| Reference counting cleans orphans                              | ✅     |
-| All 4 sort criteria work                                       | ✅     |
-| Pagination loads 20 at a time                                  | ✅     |
-| Shared collections accessible                                  | ✅     |
-| Cleansing removes orphans                                      | ✅     |
-| All mutations trigger sync                                     | ✅     |
-| Pure `?library` flag navigation & search cleanup               | ✅     |
-| Favorites artist shelf coupled to `librarySections().featured` | ✅     |
-| Consolidated `/api/featured` shelf                             | ✅     |
-| Unit tests for library.ts utils                                | ✅     |
+- URL flag: pure boolean `?library` (stripped whenever navigating to Search, Discover, or Navidrome).
+- Tabs (`config.libraryTab`): `quickAccess`, `myCollections` (hidden when empty), `subfeed`, `playlists` (hidden when empty), `albums` (hidden when empty).
+- Sort toggle (`config.librarySort`): `modified` (desc) or `name` (asc).
+- Favorites `ArtistCarousel` renders on the `favorites` collection (no longer gated on removed `librarySections.featured`).
 
 ---
 
 ## Related Files
 
-- `src/modules/library.ts` - Core library logic
-- `src/features/Library/` - UI components
-- `src/features/Library/LocalSearch.tsx` - Local library search
-- `src/features/Library/Featured.tsx` - Consolidated featured shelf
-- `src/components/ChoiceChips.tsx` - Shared single-select chip row
-- `src/features/List/index.tsx` - Favorites collection & coupled Artist carousel
-- `src/modules/cloudSync.ts` - Sync integration
-- `src/modules/audioCache.ts` - OPFS-backed `cached` collection
-
-## Non-Goals
-
-- Smart collections (auto-rules)
-- Collection folders/hierarchy
-- Collaborative collections
+- `src/modules/library.ts` — Collection CRUD, `history` cap, `recordTrackPlay()` (`playCount`/`lastPlayed`), `cleanseLibraryData()`
+- `src/modules/trackStore.ts` — IndexedDB `idb_catalog` + `memoryTracks` mirror
+- `src/modules/cloudSync.ts` — CloudSync v2 coalesced op queue
+- `src/modules/audioCache.ts` — Device-local OPFS `cached` collection
+- `src/features/Library/` — Hub UI, `Dropdown.tsx` (import/export/clean), `LocalSearch.tsx`, `SubFeed.tsx`
+- `src/features/List/Results.tsx` — Reorder via `recordCollectionReplace()`
+- `src/features/Discover/` — Dedicated Discover view (`Featured`, `Recommended`, `Community`)
