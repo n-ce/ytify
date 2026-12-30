@@ -562,18 +562,16 @@ export function renameCollection(oldName: string, newName: string) {
 }
 
 export function rehydrateStores() {
+  setStore((s) => {
+    s.libraryUpdated = (s.libraryUpdated || 0) + 1;
+  });
+
   if (
     store.nav.active === "list" &&
     store.list.type === "collection" &&
     store.list.id
   ) {
     fetchCollection(store.list.id);
-  }
-
-  if (store.nav.active === "library") {
-    setStore((s) => {
-      s.nav.active = "library";
-    });
   }
 }
 

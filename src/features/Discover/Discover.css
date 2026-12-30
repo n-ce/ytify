@@ -2,10 +2,6 @@
   overflow-y: auto;
   width: 100%;
 
-  .discover-tabs {
-    margin-bottom: var(--size-4);
-  }
-
   .discover-section {
     margin-bottom: var(--size-5);
 
@@ -15,21 +11,9 @@
       margin: 0 0 var(--size-2);
       opacity: 0.9;
     }
-  }
 
-  .discover-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--size-1);
-    margin: 0 0 var(--size-3);
-
-    span {
-      font-size: var(--font-size-0);
-      padding: 2px var(--size-2);
-      border-radius: var(--radius-round);
-      background-color: var(--onBg);
-      border: var(--border);
-      opacity: 0.85;
+    > .fallback-card {
+      margin-bottom: 0;
     }
   }
 

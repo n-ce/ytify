@@ -31,6 +31,20 @@ export default async function (
     if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
     const data = await res.json();
 
+    // Harvest related edges from ANY Invidious response (even if adaptiveFormats
+    // validation or later playback fails). Skip /s/:id (proxy === "") because it
+    // echoes edges back from D1.
+    if (
+      proxy &&
+      store.config.discover &&
+      Array.isArray(data?.recommendedVideos) &&
+      data.recommendedVideos.length > 0
+    ) {
+      void import("./discover").then((m) => {
+        void m.submitRelatedEdges(id, { ...data, proxy });
+      });
+    }
+
     if (
       !data ||
       !("adaptiveFormats" in data) ||

@@ -1,10 +1,8 @@
 {
   "nav_search": "Search",
   "nav_discover": "Discover",
-  "discover_tab_recommended": "Recommended",
-  "discover_recommended_fallback": "Play a few audio items to build personalized recommendations.",
   "discover_mood_playlists": "From Your Moods & Genres",
-  "discover_genre_albums": "Albums to Explore",
+  "discover_from_community": "From the Community",
   "home_tab_about": "About",
   "home_tab_changelog": "Changelog",
   "home_tab_community": "Community",

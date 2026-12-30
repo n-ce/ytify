@@ -172,4 +172,8 @@ export default async function () {
   if (store.config.dbsync) {
     import("@modules/cloudSync").then((m) => m.initSyncLifecycle());
   }
+
+  if (store.config.discover) {
+    import("@modules/discover").then((m) => m.flushPendingRelatedEdges());
+  }
 }

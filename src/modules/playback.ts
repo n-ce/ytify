@@ -364,14 +364,24 @@ export async function player(id?: string) {
       .sort((a, b) => parseInt(a.bitrate) - parseInt(b.bitrate)),
   );
 
-  if (store.config.similarContent && !enforceVideo)
-    import("@modules/enqueueRelatedStreams").then((mod) =>
-      mod.default(invidiousData.recommendedVideos),
-    );
-
-  // Zero-credit fire-and-forget ingest of Invidious related edges into D1 discover.
-  if (store.config.discover && invidiousData.recommendedVideos?.length)
-    import("@modules/discover").then((mod) => {
-      void mod.submitRelatedEdges(id, invidiousData);
-    });
+  if (store.config.similarContent && !enforceVideo) {
+    if (invidiousData.recommendedVideos?.length) {
+      import("@modules/enqueueRelatedStreams").then((mod) =>
+        mod.default(invidiousData.recommendedVideos),
+      );
+    } else if (
+      store.config.discover &&
+      (invidiousData as { _fromCommunity?: boolean })._fromCommunity
+    ) {
+      void Promise.all([
+        import("@modules/discover"),
+        import("@modules/enqueueRelatedStreams"),
+      ]).then(async ([discover, enqueue]) => {
+        const related = await discover.fetchRelatedVideos(id);
+        if (related.length > 0 && store.player.stream.id === id) {
+          enqueue.default(related);
+        }
+      });
+    }
+  }
 }

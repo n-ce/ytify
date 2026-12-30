@@ -5,9 +5,12 @@ const STORE_NAME = "community-listening";
 const LEGACY_V1_KEY = "streams-v1";
 const LEGACY_V2_KEY = "streams-v2";
 const STREAMS_KEY = "streams-v3";
+const RECOVERY_KEY = "streams-v3-reconciled";
 const CREDITS_KEY = "credits-v1";
 const STREAM_PREFIX = "s:";
 const MAX_TTL_SEC = 6 * 60 * 60;
+const RECONCILE_BATCH_SIZE = 20;
+const RECONCILE_MAX_PER_CALL = 100;
 
 const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const TOKEN_HEX_RE = /^[0-9a-f]{48}$/;
@@ -183,6 +186,64 @@ async function deleteExpiredStreamBlobs(
 }
 
 /**
+ * One-time recovery for `s:<id>` blobs orphaned when the v2->v3 migration
+ * raced under eventual consistency. Re-indexes unexpired valid blobs into
+ * `streams-v3`, deletes expired/invalid orphans, and writes a completion marker
+ * once no orphans remain.
+ */
+async function reconcileOrphanedStreams(
+  blobStore: ReturnType<typeof getStore>,
+  streams: StreamsMap,
+  nowSec: number,
+): Promise<{
+  streams: StreamsMap;
+  recovered: number;
+  expiredIds: string[];
+  complete: boolean;
+}> {
+  const { blobs } = await blobStore.list({ prefix: STREAM_PREFIX });
+  const orphanedKeys = blobs
+    .map((b) => b.key)
+    .filter((key) => {
+      const id = key.slice(STREAM_PREFIX.length);
+      return !(id in streams);
+    });
+
+  if (orphanedKeys.length === 0) {
+    return { streams, recovered: 0, expiredIds: [], complete: true };
+  }
+
+  const batchKeys = orphanedKeys.slice(0, RECONCILE_MAX_PER_CALL);
+  const complete = orphanedKeys.length === batchKeys.length;
+  const expiredIds: string[] = [];
+  let recovered = 0;
+
+  for (let i = 0; i < batchKeys.length; i += RECONCILE_BATCH_SIZE) {
+    const chunk = batchKeys.slice(i, i + RECONCILE_BATCH_SIZE);
+    await Promise.allSettled(
+      chunk.map(async (key) => {
+        const id = key.slice(STREAM_PREFIX.length);
+        if (!YOUTUBE_ID_RE.test(id)) {
+          expiredIds.push(id);
+          return;
+        }
+        const entry = (await blobStore.get(key, {
+          type: "json",
+        })) as StoredStreamEntry | null;
+        if (!entry || entry.expiresAt <= nowSec || !entry.stub?.base) {
+          expiredIds.push(id);
+          return;
+        }
+        streams[id] = toStreamMeta({ ...entry, id });
+        recovered++;
+      }),
+    );
+  }
+
+  return { streams, recovered, expiredIds, complete };
+}
+
+/**
  * One-time migration from `streams-v2` (or legacy `streams-v1`) to `streams-v3`.
  */
 async function loadStreamsOrMigrate(
@@ -344,7 +405,7 @@ export default async (request: Request, _context: Context) => {
 
   let blobStore: ReturnType<typeof getStore>;
   try {
-    blobStore = getStore({ name: STORE_NAME, consistency: "eventual" });
+    blobStore = getStore({ name: STORE_NAME, consistency: "strong" });
   } catch {
     return new Response(JSON.stringify({ items: [] }), {
       status: 503,
@@ -401,17 +462,49 @@ export default async (request: Request, _context: Context) => {
       });
     }
 
-    const rawStreams = await loadStreamsOrMigrate(blobStore, nowSec);
-    const { active: streams, expiredIds } = pruneExpiredStreams(
+    const [rawStreams, recoveryMarker] = await Promise.all([
+      loadStreamsOrMigrate(blobStore, nowSec),
+      blobStore.get(RECOVERY_KEY, { type: "json" }).catch(() => null),
+    ]);
+    let { active: streams, expiredIds } = pruneExpiredStreams(
       rawStreams,
       nowSec,
     );
+    let recovered = 0;
+    let markReconciled = false;
 
-    if (expiredIds.length > 0) {
-      await Promise.allSettled([
+    if (recoveryMarker === null) {
+      try {
+        const res = await reconcileOrphanedStreams(blobStore, streams, nowSec);
+        streams = res.streams;
+        recovered = res.recovered;
+        markReconciled = res.complete;
+        if (res.expiredIds.length > 0) {
+          expiredIds = [...expiredIds, ...res.expiredIds];
+        }
+      } catch (err) {
+        console.warn("[community] orphan reconcile failed:", err);
+      }
+    }
+
+    if (expiredIds.length > 0 || recovered > 0) {
+      const writes = await Promise.allSettled([
         blobStore.setJSON(STREAMS_KEY, streams),
         deleteExpiredStreamBlobs(blobStore, expiredIds),
       ]);
+      if (markReconciled && writes[0].status === "fulfilled") {
+        await blobStore.setJSON(RECOVERY_KEY, {
+          at: nowSec,
+          recovered,
+          deleted: expiredIds.length,
+        });
+      }
+    } else if (markReconciled) {
+      await blobStore.setJSON(RECOVERY_KEY, {
+        at: nowSec,
+        recovered: 0,
+        deleted: 0,
+      });
     }
 
     const items = Object.values(streams)

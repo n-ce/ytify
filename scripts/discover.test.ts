@@ -2,6 +2,8 @@ import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import {
   cacheArtistFeaturedOn,
   computePersonalizedDiscovery,
+  flushPendingRelatedEdges,
+  submitRelatedEdges,
   type MgrIndex,
 } from "../src/modules/discover";
 
@@ -142,5 +144,103 @@ describe("discover MGR bridge", () => {
 
     expect(result.siblingPlaylists[0]?.img).toBe(`/${barePlaylistToken}`);
     expect(result.genreAlbums[0]?.img).toBe(`/${bareAlbumToken}`);
+  });
+});
+
+describe("discover related edges localStorage queue", () => {
+  const originalLS = (globalThis as any).localStorage;
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    const map = new Map<string, string>();
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+      removeItem: (k: string) => {
+        map.delete(k);
+      },
+    };
+  });
+
+  afterEach(() => {
+    (globalThis as any).localStorage = originalLS;
+    globalThis.fetch = originalFetch;
+  });
+
+  const sampleStream = (proxy: string): Invidious => ({
+    title: "Test Song",
+    author: "Artist - Topic",
+    authorId: "UC123",
+    lengthSeconds: 200,
+    proxy,
+    adaptiveFormats: [],
+    captions: [],
+    liveNow: false,
+    recommendedVideos: [
+      {
+        videoId: "bbbbbbbbbbb",
+        title: "Related 1",
+        author: "Other",
+        authorId: "UC456",
+        authorUrl: "/channel/UC456",
+        lengthSeconds: 180,
+      },
+      {
+        videoId: "ccccccccccc",
+        title: "Too Short",
+        author: "Other",
+        authorId: "UC456",
+        authorUrl: "/channel/UC456",
+        lengthSeconds: 45,
+      },
+    ],
+  });
+
+  test("queues valid Invidious edges in localStorage and flushes on boot", async () => {
+    // Skips /s/:id (empty proxy) and community cache echoes.
+    submitRelatedEdges("aaaaaaaaaaa", sampleStream(""));
+    submitRelatedEdges("aaaaaaaaaaa", {
+      ...sampleStream("https://invidious.f5.si"),
+      _fromCommunity: true,
+    } as Invidious);
+    expect(localStorage.getItem("discover_related_queue_v1")).toBeNull();
+
+    // Queues valid proxied response and filters out <90s related items.
+    submitRelatedEdges("aaaaaaaaaaa", sampleStream("https://invidious.f5.si"));
+    const queued = JSON.parse(
+      localStorage.getItem("discover_related_queue_v1") || "[]",
+    );
+    expect(queued).toHaveLength(1);
+    expect(queued[0].id).toBe("aaaaaaaaaaa");
+    expect(queued[0].related.map((r: any) => r.id)).toEqual(["bbbbbbbbbbb"]);
+
+    const posted: string[] = [];
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || "{}"));
+      posted.push(body.id);
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await flushPendingRelatedEdges();
+    expect(posted).toEqual(["aaaaaaaaaaa"]);
+    expect(localStorage.getItem("discover_related_queue_v1")).toBeNull();
+
+    // Does not re-queue already-submitted ID across reloads.
+    submitRelatedEdges("aaaaaaaaaaa", sampleStream("https://invidious.f5.si"));
+    expect(localStorage.getItem("discover_related_queue_v1")).toBeNull();
+  });
+
+  test("retains queued edges when flush fails with 5xx", async () => {
+    submitRelatedEdges("ddddddddddd", sampleStream("https://invidious.f5.si"));
+    globalThis.fetch = (async () =>
+      new Response("error", { status: 503 })) as unknown as typeof fetch;
+
+    await flushPendingRelatedEdges();
+    const remaining = JSON.parse(
+      localStorage.getItem("discover_related_queue_v1") || "[]",
+    );
+    expect(remaining.map((r: any) => r.id)).toEqual(["ddddddddddd"]);
   });
 });

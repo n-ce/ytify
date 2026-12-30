@@ -8,7 +8,71 @@ export const MGR_INDEX_URL =
 const MGR_CACHE_KEY = "mgr_index_cache_v1";
 const MGR_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const ARTIST_META_CACHE_KEY = "discover_artist_featured_v1";
-const submittedRelatedIds = new Set<string>();
+const RELATED_QUEUE_KEY = "discover_related_queue_v1";
+const RELATED_SUBMITTED_KEY = "discover_related_submitted_v1";
+const MAX_RELATED_QUEUE = 100;
+const MAX_RELATED_SUBMITTED = 500;
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+interface RelatedEdgePayload {
+  id: string;
+  title: string;
+  author: string;
+  authorId: string;
+  lengthSeconds: number;
+  genre?: string;
+  viewCount?: number;
+  likeCount?: number;
+  published?: number;
+  authorVerified?: boolean;
+  aiMade?: boolean;
+  related: Array<{
+    id: string;
+    title: string;
+    author: string;
+    authorId: string;
+    lengthSeconds: number;
+  }>;
+}
+
+function readRelatedQueue(): RelatedEdgePayload[] {
+  try {
+    const raw = localStorage.getItem(RELATED_QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as RelatedEdgePayload[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRelatedQueue(queue: RelatedEdgePayload[]): void {
+  try {
+    if (queue.length === 0) localStorage.removeItem(RELATED_QUEUE_KEY);
+    else
+      localStorage.setItem(
+        RELATED_QUEUE_KEY,
+        JSON.stringify(queue.slice(-MAX_RELATED_QUEUE)),
+      );
+  } catch {}
+}
+
+function readSubmittedIds(): string[] {
+  try {
+    const raw = localStorage.getItem(RELATED_SUBMITTED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSubmittedIds(ids: string[]): void {
+  try {
+    const bounded = ids.slice(-MAX_RELATED_SUBMITTED);
+    if (bounded.length === 0) localStorage.removeItem(RELATED_SUBMITTED_KEY);
+    else localStorage.setItem(RELATED_SUBMITTED_KEY, JSON.stringify(bounded));
+  } catch {}
+}
 
 export interface MgrCategory {
   name: string;
@@ -281,26 +345,30 @@ export function computePersonalizedDiscovery(
 }
 
 /**
- * Zero-credit, fire-and-forget submission of Invidious recommendedVideos edges
- * + optional played-video metadata to di.scover.workers.dev/related.
- * Works for ANY Invidious extraction (proxied, direct, or fallback).
+ * Zero-credit local queueing of Invidious `recommendedVideos` edges + optional
+ * metadata in `localStorage`. Harvested in `getStreamData` from any Invidious
+ * response (even if format validation or playback later fails), excluding
+ * community cache & `/s/:id` echoes. Flushed to `di.scover.workers.dev/related`
+ * on boot via `flushPendingRelatedEdges()`.
  */
-export async function submitRelatedEdges(
-  id: string,
-  data: Invidious,
-): Promise<void> {
+export function submitRelatedEdges(id: string, data: Invidious): void {
   if (!store.config.discover) return;
   if ((data as { _fromCommunity?: boolean })._fromCommunity) return;
   // Never echo edges returned by the /s/:id fallback back into D1.
   if (!data.proxy) return;
-  if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
-  if (submittedRelatedIds.has(id)) return;
+  if (!id || !YOUTUBE_ID_RE.test(id)) return;
+
+  const submitted = new Set(readSubmittedIds());
+  if (submitted.has(id)) return;
+
+  const queue = readRelatedQueue();
+  if (queue.some((item) => item.id === id)) return;
 
   const related = (data.recommendedVideos || [])
     .filter(
       (r) =>
         r?.videoId &&
-        /^[A-Za-z0-9_-]{11}$/.test(r.videoId) &&
+        YOUTUBE_ID_RE.test(r.videoId) &&
         r.videoId !== id &&
         r.lengthSeconds >= 90,
     )
@@ -314,9 +382,8 @@ export async function submitRelatedEdges(
     }));
 
   if (!related.length) return;
-  submittedRelatedIds.add(id);
 
-  const payload = {
+  const payload: RelatedEdgePayload = {
     id,
     title: data.title || "",
     author: data.author || "",
@@ -339,17 +406,102 @@ export async function submitRelatedEdges(
     related,
   };
 
+  queue.push(payload);
+  writeRelatedQueue(queue);
+}
+
+let flushingRelated = false;
+
+/**
+ * Flush queued `relatedEdges` payloads from `localStorage` to
+ * `di.scover.workers.dev/related` on boot. Retains failed entries for retry
+ * and stops early on 429/network errors.
+ */
+export async function flushPendingRelatedEdges(): Promise<void> {
+  if (!store.config.discover || flushingRelated) return;
+  const queue = readRelatedQueue();
+  if (!queue.length) return;
+
+  flushingRelated = true;
   try {
-    await fetch(`${DISCOVER_API}/related`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
+    const submitted = readSubmittedIds();
+    const submittedSet = new Set(submitted);
+    const remaining: RelatedEdgePayload[] = [];
+    let stop = false;
+    const BATCH_SIZE = 3;
+
+    for (let i = 0; i < queue.length; i += BATCH_SIZE) {
+      if (stop) {
+        remaining.push(...queue.slice(i));
+        break;
+      }
+
+      const batch = queue.slice(i, i + BATCH_SIZE);
+      await Promise.all(
+        batch.map(async (payload) => {
+          if (submittedSet.has(payload.id)) return;
+          try {
+            const res = await fetch(`${DISCOVER_API}/related`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify(payload),
+            });
+            if (res.ok) {
+              submittedSet.add(payload.id);
+              submitted.push(payload.id);
+            } else if (res.status === 400 || res.status === 422) {
+              // Drop permanently invalid payloads so they don't block the queue.
+            } else {
+              if (res.status === 429) stop = true;
+              remaining.push(payload);
+            }
+          } catch {
+            stop = true;
+            remaining.push(payload);
+          }
+        }),
+      );
+    }
+
+    writeSubmittedIds(submitted);
+    writeRelatedQueue(remaining);
+  } finally {
+    flushingRelated = false;
+  }
+}
+
+/**
+ * Fetch 1-hop related videos for a single track from `di.scover.workers.dev/related`
+ * (used to populate queue recommendations for community-cached tracks, which omit
+ * `recommendedVideos` to stay lightweight).
+ */
+export async function fetchRelatedVideos(
+  id: string,
+  limit = 15,
+): Promise<RecommendedVideo[]> {
+  if (!id || !YOUTUBE_ID_RE.test(id)) return [];
+  try {
+    const res = await fetch(
+      `${DISCOVER_API}/related?id=${encodeURIComponent(id)}&limit=${limit}`,
+      { headers: { Accept: "application/json" } },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { items?: RelatedApiItem[] };
+    return (data.items || [])
+      .filter((item) => Boolean(item?.id && item?.title))
+      .map((item) => ({
+        videoId: item.id,
+        title: item.title || "",
+        author: item.author || "",
+        authorId: item.authorId || "",
+        authorUrl: item.authorId ? `/channel/${item.authorId}` : "",
+        lengthSeconds: Math.max(0, Math.floor(Number(item.lengthSeconds) || 0)),
+      }));
   } catch {
-    // Best-effort fire-and-forget
+    return [];
   }
 }
 

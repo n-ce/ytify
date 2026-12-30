@@ -35,28 +35,25 @@ export default function Community() {
   const views = createMemo<ViewOption[]>(() => {
     const all = items();
     const songs = all.filter((i) => isTopicAuthor(i.author));
-    const videos = all.filter(
-      (i) => !isTopicAuthor(i.author) && i.lengthSeconds < LONG_VIDEO_SEC,
-    );
-    const longForm = all.filter(
+    const nonTopic = all.filter((i) => !isTopicAuthor(i.author));
+    const videos = nonTopic.filter((i) => i.lengthSeconds < LONG_VIDEO_SEC);
+    const longForm = nonTopic.filter(
       (i) =>
-        !isTopicAuthor(i.author) &&
         i.lengthSeconds >= LONG_VIDEO_SEC &&
         i.lengthSeconds < VERY_LONG_VIDEO_SEC,
     );
-    const veryLong = all.filter((i) => i.lengthSeconds >= VERY_LONG_VIDEO_SEC);
-    const musicVideos = all.filter(
-      (i) => !isTopicAuthor(i.author) && i.genre === "Music",
+    const veryLong = nonTopic.filter(
+      (i) => i.lengthSeconds >= VERY_LONG_VIDEO_SEC,
     );
-    const nonMusic = all.filter(
-      (i) =>
-        !isTopicAuthor(i.author) && Boolean(i.genre) && i.genre !== "Music",
+    const musicVideos = nonTopic.filter((i) => i.genre === "Music");
+    const nonMusic = nonTopic.filter(
+      (i) => Boolean(i.genre) && i.genre !== "Music",
     );
-    const mostPlayed = [...all]
+    const mostPlayed = [...nonTopic]
       .filter((i) => typeof i.viewCount === "number" && i.viewCount > 0)
       .sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0))
       .slice(0, 30);
-    const hiddenGems = [...all]
+    const hiddenGems = [...nonTopic]
       .filter(
         (i) =>
           typeof i.viewCount === "number" &&
@@ -69,8 +66,8 @@ export default function Community() {
           (a.likeCount || 0) / (a.viewCount || 1),
       )
       .slice(0, 30);
-    const verified = all.filter((i) => i.authorVerified === true);
-    const nonAi = all.filter((i) => i.aiMade === false);
+    const verified = nonTopic.filter((i) => i.authorVerified === true);
+    const nonAi = nonTopic.filter((i) => i.aiMade === false);
 
     const options: ViewOption[] = [
       { key: "songs", label: "Songs", items: songs },

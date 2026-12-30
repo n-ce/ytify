@@ -1,4 +1,4 @@
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import { getCollectionItems } from "@modules/library";
 import {
   cacheArtistFeaturedOn,
@@ -93,63 +93,26 @@ export default function Featured() {
     void load();
   });
 
-  const hasAny = () =>
-    data().featuredPlaylists.length > 0 ||
-    data().siblingPlaylists.length > 0 ||
-    data().genreAlbums.length > 0;
+  const hasAny = () => data().siblingPlaylists.length > 0;
 
   return (
-    <Show
-      when={hasAny()}
-      fallback={
-        <div class="fallback-card">
-          <Show
-            when={!isLoading()}
-            fallback={<i class="ri-loader-3-line loading-spinner"></i>}
-          >
-            <p class="fallback">{t("hub_featured_fallback")}</p>
-          </Show>
-        </div>
-      }
-    >
-      <div>
-        <Show when={data().matchedLabels.length > 0}>
-          <div class="discover-tags">
-            <For each={data().matchedLabels}>
-              {(label) => <span>{label}</span>}
-            </For>
+    <div class="discover-section">
+      <h3>{t("discover_mood_playlists")}</h3>
+      <Show
+        when={hasAny()}
+        fallback={
+          <div class="fallback-card">
+            <Show
+              when={!isLoading()}
+              fallback={<i class="ri-loader-3-line loading-spinner"></i>}
+            >
+              <p class="fallback">{t("hub_featured_fallback")}</p>
+            </Show>
           </div>
-        </Show>
-
-        <Show when={data().featuredPlaylists.length > 0}>
-          <div class="discover-section">
-            <h3>{t("hub_featured")}</h3>
-            <Carousel
-              items={data().featuredPlaylists}
-              itemType="playlist"
-              wrap
-            />
-          </div>
-        </Show>
-
-        <Show when={data().siblingPlaylists.length > 0}>
-          <div class="discover-section">
-            <h3>{t("discover_mood_playlists")}</h3>
-            <Carousel
-              items={data().siblingPlaylists}
-              itemType="playlist"
-              wrap
-            />
-          </div>
-        </Show>
-
-        <Show when={data().genreAlbums.length > 0}>
-          <div class="discover-section">
-            <h3>{t("discover_genre_albums")}</h3>
-            <Carousel items={data().genreAlbums} itemType="album" wrap />
-          </div>
-        </Show>
-      </div>
-    </Show>
+        }
+      >
+        <Carousel items={data().siblingPlaylists} itemType="playlist" wrap />
+      </Show>
+    </div>
   );
 }
