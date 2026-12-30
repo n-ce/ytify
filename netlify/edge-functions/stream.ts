@@ -4,6 +4,55 @@ import { getStore } from "@netlify/blobs";
 const COMMUNITY_STORE_NAME = "community-listening";
 const CREDITS_KEY = "credits-v1";
 const TOKEN_HEX_RE = /^[0-9a-f]{48}$/;
+const DISCOVER_RELATED_URL = "https://di.scover.workers.dev/related";
+const DISCOVER_ORIGIN = "https://ytify.pp.ua";
+const RELATED_TIMEOUT_MS = 1500;
+
+interface DiscoverRelatedItem {
+  id: string;
+  title?: string;
+  author?: string;
+  authorId?: string;
+  lengthSeconds?: number;
+}
+
+/**
+ * Fetch 1-hop related streams from Cloudflare D1 (discover worker) to populate
+ * `recommendedVideos` when serving from the RapidAPI fallback (which omits them).
+ * Fail-open with a short timeout so fallback playback is never delayed or broken.
+ */
+async function fetchRelatedVideos(id: string) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), RELATED_TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `${DISCOVER_RELATED_URL}?id=${encodeURIComponent(id)}&limit=15`,
+      {
+        headers: {
+          Accept: "application/json",
+          Origin: DISCOVER_ORIGIN,
+        },
+        signal: controller.signal,
+      },
+    );
+    if (!res.ok) return [];
+    const payload = (await res.json()) as { items?: DiscoverRelatedItem[] };
+    return (payload.items || [])
+      .filter((item) => Boolean(item?.id && item?.title))
+      .map((item) => ({
+        videoId: item.id,
+        title: item.title || "",
+        author: item.author || "",
+        authorId: item.authorId || "",
+        authorUrl: item.authorId ? `/channel/${item.authorId}` : "",
+        lengthSeconds: Math.max(0, Math.floor(Number(item.lengthSeconds) || 0)),
+      }));
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 interface KeyState {
   remaining: number;
@@ -59,10 +108,7 @@ async function decrementCommunityCredit(
   creditsMap: Record<string, number>,
   context?: Context,
 ): Promise<void> {
-  creditsMap[contributorId] = Math.max(
-    0,
-    (creditsMap[contributorId] || 0) - 1,
-  );
+  creditsMap[contributorId] = Math.max(0, (creditsMap[contributorId] || 0) - 1);
   try {
     const communityStore = getStore({
       name: COMMUNITY_STORE_NAME,
@@ -194,6 +240,7 @@ export default async (request: Request, context: Context) => {
   );
 
   try {
+    const relatedPromise = fetchRelatedVideos(id);
     const res = await fetch(
       `https://yt-api.p.rapidapi.com/dl?id=${id}&cgeo=${cgeo}`,
       {
@@ -272,6 +319,8 @@ export default async (request: Request, context: Context) => {
       );
     }
 
+    const recommendedVideos = await relatedPromise;
+
     return new Response(
       JSON.stringify({
         title: data?.title || "Unknown Title",
@@ -287,7 +336,7 @@ export default async (request: Request, context: Context) => {
               url: f.url + "&fallback",
             }))
           : [],
-        recommendedVideos: [],
+        recommendedVideos,
         captions: [],
         liveNow: data?.isLiveContent || false,
       }),

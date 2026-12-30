@@ -13,16 +13,16 @@ export interface CompressedFormat {
   clen?: string;
   resolution?: string;
   quality?: string;
-  /** Per-format query params that differ from the shared stub. */
-  d: Record<string, string>;
+  /** Per-format query params that differ from the shared stub (encoded as query string; object supported for legacy blobs). */
+  d: string | Record<string, string>;
 }
 
 export interface CompressedStreamStub {
   /** Scheme + host + pathname shared across formats (e.g. https://...googlevideo.com/videoplayback). */
   base: string;
-  /** Query params identically shared across all included audio formats. */
-  common: Record<string, string>;
-  /** Minimal audio format deltas. */
+  /** Query params identically shared across all included formats (encoded as query string; object supported for legacy blobs). */
+  common: string | Record<string, string>;
+  /** Minimal format deltas. */
   formats: CompressedFormat[];
 }
 
@@ -35,6 +35,12 @@ export interface CommunityStreamEntry {
   proxy: string;
   expiresAt: number;
   stub: CompressedStreamStub;
+  genre?: string;
+  viewCount?: number;
+  likeCount?: number;
+  published?: number;
+  authorVerified?: boolean;
+  aiMade?: boolean;
 }
 
 export interface CommunityListItem {
@@ -44,6 +50,12 @@ export interface CommunityListItem {
   authorId: string;
   lengthSeconds: number;
   expiresAt: number;
+  genre?: string;
+  viewCount?: number;
+  likeCount?: number;
+  published?: number;
+  authorVerified?: boolean;
+  aiMade?: boolean;
 }
 
 export interface CommunityListResponse {
@@ -54,6 +66,7 @@ export interface CommunityListResponse {
 
 /** In-memory index of known unexpired community video IDs for O(1) playback lookup. */
 const communityIndex = new Map<string, number>();
+let indexLoaded = false;
 
 /** Track IDs already submitted this session to avoid duplicate POSTs on pause/resume. */
 const submittedIds = new Set<string>();
@@ -66,6 +79,11 @@ export function indexCommunityItems(items: CommunityListItem[]): void {
       communityIndex.set(item.id, item.expiresAt);
     }
   }
+  indexLoaded = true;
+}
+
+export function isCommunityIndexLoaded(): boolean {
+  return indexLoaded;
 }
 
 export function hasCommunityEntry(id: string): boolean {
@@ -169,50 +187,61 @@ export function compressAudioFormats(
     return null;
   }
 
-  const common: Record<string, string> = {};
+  const commonParams = new URLSearchParams();
   const firstParams = parsed[0].params;
 
   for (const [key, value] of firstParams.entries()) {
     if (parsed.every((p) => p.params.get(key) === value)) {
-      common[key] = value;
+      commonParams.set(key, value);
     }
   }
 
   const formats: CompressedFormat[] = parsed.map(({ format, params }) => {
-    const d: Record<string, string> = {};
+    const diffParams = new URLSearchParams();
     for (const [key, value] of params.entries()) {
-      if (!(key in common)) {
-        d[key] = value;
+      if (!commonParams.has(key)) {
+        diffParams.set(key, value);
       }
     }
     const entry: CompressedFormat = {
       type: format.type,
       bitrate: String(format.bitrate ?? ""),
-      d,
+      d: diffParams.toString(),
     };
     if (format.encoding) entry.encoding = format.encoding;
-    const urlClen = d.clen ?? common.clen;
+    const urlClen = diffParams.get("clen") ?? commonParams.get("clen");
     if (format.clen && format.clen !== urlClen) entry.clen = format.clen;
     if (format.resolution) entry.resolution = format.resolution;
     if (format.quality) entry.quality = format.quality;
     return entry;
   });
 
-  return { base, common, formats };
+  return { base, common: commonParams.toString(), formats };
+}
+
+function applyParams(
+  target: URLSearchParams,
+  source: string | Record<string, string>,
+): void {
+  if (typeof source === "string") {
+    const parsed = new URLSearchParams(source);
+    parsed.forEach((v, k) => target.set(k, v));
+  } else if (source && typeof source === "object") {
+    for (const [k, v] of Object.entries(source)) {
+      target.set(k, v);
+    }
+  }
 }
 
 /**
  * Reconstruct full AudioStream[] from a compressed stub.
+ * Supports both compact query-string encoding and legacy object encoding.
  */
 export function expandAudioFormats(stub: CompressedStreamStub): AudioStream[] {
   return stub.formats.map((f) => {
     const url = new URL(stub.base);
-    for (const [k, v] of Object.entries(stub.common)) {
-      url.searchParams.set(k, v);
-    }
-    for (const [k, v] of Object.entries(f.d)) {
-      url.searchParams.set(k, v);
-    }
+    applyParams(url.searchParams, stub.common);
+    applyParams(url.searchParams, f.d);
     const stream: AudioStream = {
       url: url.toString(),
       type: f.type,
@@ -249,8 +278,11 @@ export async function lookupCommunityStream(
   id: string,
   signal?: AbortSignal,
   excludeProxies: string[] = [],
+  force = false,
 ): Promise<Invidious | null> {
-  if (!hasCommunityEntry(id)) return null;
+  // On cold start (before the Community tab has populated the index), still allow
+  // a direct lookup so shared ?s=<id> / /s/<id> links and first plays hit CS.
+  if (!force && indexLoaded && !hasCommunityEntry(id)) return null;
   try {
     const res = await fetch(
       `${COMMUNITY_ENDPOINT}?id=${encodeURIComponent(id)}`,
@@ -329,6 +361,20 @@ export async function submitCommunityStream(
     proxy: data.proxy,
     expiresAt,
     stub,
+    ...(data.genre ? { genre: data.genre.slice(0, 40) } : {}),
+    ...(typeof data.viewCount === "number" && Number.isFinite(data.viewCount)
+      ? { viewCount: Math.max(0, Math.floor(data.viewCount)) }
+      : {}),
+    ...(typeof data.likeCount === "number" && Number.isFinite(data.likeCount)
+      ? { likeCount: Math.max(0, Math.floor(data.likeCount)) }
+      : {}),
+    ...(typeof data.published === "number" && Number.isFinite(data.published)
+      ? { published: Math.max(0, Math.floor(data.published)) }
+      : {}),
+    ...(typeof data.authorVerified === "boolean"
+      ? { authorVerified: data.authorVerified }
+      : {}),
+    ...(typeof data.aiMade === "boolean" ? { aiMade: data.aiMade } : {}),
   };
 
   communityIndex.set(id, expiresAt);

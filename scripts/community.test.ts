@@ -4,6 +4,7 @@ import {
   expandAudioFormats,
   extractStreamExpiry,
 } from "../src/modules/community";
+import { validateSubmission } from "../netlify/edge-functions/community";
 
 describe("community stream stub compression", () => {
   test("roundtrips audio formats sharing common params with varying deltas", () => {
@@ -32,13 +33,16 @@ describe("community stream stub compression", () => {
     const stub = compressAudioFormats(formats);
     expect(stub).not.toBeNull();
     expect(stub!.base).toBe("https://invidious.example/videoplayback");
-    expect(stub!.common.expire).toBe(String(expire));
-    expect(stub!.common.ei).toBe("abc");
-    expect(stub!.common.ip).toBe("1.2.3.4");
-    expect(stub!.common.id).toBe("o-xyz");
-    expect(stub!.common.itag).toBeUndefined();
-    expect(stub!.common.clen).toBeUndefined();
-    expect(stub!.common.sig).toBeUndefined();
+    expect(typeof stub!.common).toBe("string");
+    const commonParams = new URLSearchParams(stub!.common as string);
+    expect(commonParams.get("expire")).toBe(String(expire));
+    expect(commonParams.get("ei")).toBe("abc");
+    expect(commonParams.get("ip")).toBe("1.2.3.4");
+    expect(commonParams.get("id")).toBe("o-xyz");
+    expect(commonParams.get("itag")).toBeNull();
+    expect(commonParams.get("clen")).toBeNull();
+    expect(commonParams.get("sig")).toBeNull();
+    expect(typeof stub!.formats[0].d).toBe("string");
 
     expect(stub!.formats[0].clen).toBeUndefined();
     expect(stub!.formats[1].clen).toBeUndefined();
@@ -115,6 +119,24 @@ describe("community stream stub compression", () => {
     expect(expanded[1].url).toContain("xtags=drc%3D1");
     expect(expanded[1].clen).toBe("2000");
   });
+
+  test("expands legacy object-encoded common and d stubs cleanly", () => {
+    const expanded = expandAudioFormats({
+      base: "https://invidious.example/videoplayback",
+      common: { expire: "9999999999", ei: "legacy" },
+      formats: [
+        {
+          type: "audio/webm",
+          bitrate: "128000",
+          d: { itag: "251", clen: "1234" },
+        },
+      ],
+    });
+    const url = new URL(expanded[0].url);
+    expect(url.searchParams.get("ei")).toBe("legacy");
+    expect(url.searchParams.get("itag")).toBe("251");
+    expect(expanded[0].clen).toBe("1234");
+  });
 });
 
 describe("extractStreamExpiry", () => {
@@ -137,5 +159,97 @@ describe("extractStreamExpiry", () => {
     const now = 1_700_000_000;
     const urls = ["https://inv.example/v?itag=251"];
     expect(extractStreamExpiry(urls, now)).toBe(now + 3 * 3600);
+  });
+});
+
+describe("streams-v3 validateSubmission hardening", () => {
+  const now = 1_700_000_000;
+  const basePayload = {
+    id: "dQw4w9WgXcQ",
+    title: "Test Track",
+    author: "Test Artist - Topic",
+    authorId: "UC1234567890123456789012",
+    lengthSeconds: 212,
+    proxy: "https://invidious.f5.si",
+    expiresAt: now + 3600,
+    stub: {
+      base: "https://rr1---sn-abc.googlevideo.com/videoplayback",
+      common: { expire: String(now + 4200) },
+      formats: [{ type: "audio/webm", bitrate: "128000", d: { itag: "251" } }],
+    },
+    genre: "Music",
+    viewCount: 123456,
+    likeCount: 7890,
+    published: 1600000000,
+    authorVerified: true,
+    aiMade: false,
+  };
+
+  test("accepts valid googlevideo stub and preserves v3 metadata", () => {
+    const res = validateSubmission(basePayload, now);
+    expect(res).not.toBeNull();
+    expect(res!.genre).toBe("Music");
+    expect(res!.viewCount).toBe(123456);
+    expect(res!.likeCount).toBe(7890);
+    expect(res!.published).toBe(1600000000);
+    expect(res!.authorVerified).toBe(true);
+    expect(res!.aiMade).toBe(false);
+    expect(res!.proxy).toBe("https://invidious.f5.si");
+  });
+
+  test("accepts stub.base matching proxy hostname", () => {
+    const res = validateSubmission(
+      {
+        ...basePayload,
+        stub: {
+          ...basePayload.stub,
+          base: "https://invidious.f5.si/videoplayback",
+        },
+      },
+      now,
+    );
+    expect(res).not.toBeNull();
+  });
+
+  test("accepts string-encoded common and d in stub", () => {
+    const res = validateSubmission(
+      {
+        ...basePayload,
+        stub: {
+          base: basePayload.stub.base,
+          common: `expire=${now + 4200}`,
+          formats: [{ type: "audio/webm", bitrate: "128000", d: "itag=251" }],
+        },
+      },
+      now,
+    );
+    expect(res).not.toBeNull();
+    expect(res!.stub.common).toBe(`expire=${now + 4200}`);
+    expect(res!.stub.formats[0].d).toBe("itag=251");
+  });
+
+  test("rejects non-11-char IDs, disallowed proxies, and disallowed stub.base", () => {
+    expect(validateSubmission({ ...basePayload, id: "short" }, now)).toBeNull();
+    expect(
+      validateSubmission({ ...basePayload, id: "nd:12345678" }, now),
+    ).toBeNull();
+    expect(
+      validateSubmission(
+        { ...basePayload, proxy: "https://evil.example" },
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      validateSubmission(
+        {
+          ...basePayload,
+          stub: {
+            ...basePayload.stub,
+            base: "https://evil.example/videoplayback",
+          },
+        },
+        now,
+      ),
+    ).toBeNull();
   });
 });

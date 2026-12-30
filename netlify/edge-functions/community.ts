@@ -2,11 +2,23 @@ import type { Config, Context } from "@netlify/edge-functions";
 import { getStore } from "@netlify/blobs";
 
 const STORE_NAME = "community-listening";
-const LEGACY_STREAMS_KEY = "streams-v1";
-const STREAMS_KEY = "streams-v2";
+const LEGACY_V1_KEY = "streams-v1";
+const LEGACY_V2_KEY = "streams-v2";
+const STREAMS_KEY = "streams-v3";
 const CREDITS_KEY = "credits-v1";
 const STREAM_PREFIX = "s:";
 const MAX_TTL_SEC = 6 * 60 * 60;
+
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const TOKEN_HEX_RE = /^[0-9a-f]{48}$/;
+
+const ALLOWED_PROXY_HOSTS = new Set([
+  "invidious.f5.si",
+  "yt.chocolatemoo53.com",
+  "invi.susurrando.com",
+  "eu.yt.chocolatemoo53.com",
+  "invidious.darkness.services",
+]);
 
 interface CompressedFormat {
   type: string;
@@ -15,16 +27,16 @@ interface CompressedFormat {
   clen?: string;
   resolution?: string;
   quality?: string;
-  d: Record<string, string>;
+  d: string | Record<string, string>;
 }
 
 interface CompressedStreamStub {
   base: string;
-  common: Record<string, string>;
+  common: string | Record<string, string>;
   formats: CompressedFormat[];
 }
 
-interface StreamMeta {
+interface StreamMetaV3 {
   id: string;
   title: string;
   author: string;
@@ -33,14 +45,20 @@ interface StreamMeta {
   expiresAt: number;
   submittedAt: number;
   contributor?: string;
+  genre?: string;
+  viewCount?: number;
+  likeCount?: number;
+  published?: number;
+  authorVerified?: boolean;
+  aiMade?: boolean;
 }
 
-interface StoredStreamEntry extends StreamMeta {
+interface StoredStreamEntry extends StreamMetaV3 {
   proxy: string;
   stub: CompressedStreamStub;
 }
 
-type StreamsMap = Record<string, StreamMeta>;
+type StreamsMap = Record<string, StreamMetaV3>;
 type CreditsMap = Record<string, number>;
 
 const jsonHeaders = {
@@ -80,13 +98,20 @@ async function signVoucher(
   return `${payload}.${sigHex}`;
 }
 
-function isValidHttpsUrl(raw: string): boolean {
+function parseHttpsUrl(raw: string): URL | null {
   try {
     const u = new URL(raw);
-    return u.protocol === "https:" && Boolean(u.hostname);
+    return u.protocol === "https:" && Boolean(u.hostname) ? u : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function sanitizeOptionalNumber(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return Math.floor(n);
 }
 
 function pruneExpiredStreams(
@@ -96,7 +121,7 @@ function pruneExpiredStreams(
   const active: StreamsMap = {};
   const expiredIds: string[] = [];
   for (const [id, entry] of Object.entries(streams)) {
-    if (entry && entry.expiresAt > nowSec) {
+    if (entry && YOUTUBE_ID_RE.test(id) && entry.expiresAt > nowSec) {
       active[id] = entry;
     } else {
       expiredIds.push(id);
@@ -105,8 +130,8 @@ function pruneExpiredStreams(
   return { active, expiredIds };
 }
 
-function toStreamMeta(entry: StoredStreamEntry): StreamMeta {
-  const meta: StreamMeta = {
+function toStreamMeta(entry: StoredStreamEntry): StreamMetaV3 {
+  const meta: StreamMetaV3 = {
     id: entry.id,
     title: entry.title,
     author: entry.author,
@@ -116,7 +141,35 @@ function toStreamMeta(entry: StoredStreamEntry): StreamMeta {
     submittedAt: entry.submittedAt,
   };
   if (entry.contributor) meta.contributor = entry.contributor;
+  if (entry.genre) meta.genre = entry.genre;
+  if (typeof entry.viewCount === "number") meta.viewCount = entry.viewCount;
+  if (typeof entry.likeCount === "number") meta.likeCount = entry.likeCount;
+  if (typeof entry.published === "number") meta.published = entry.published;
+  if (typeof entry.authorVerified === "boolean") {
+    meta.authorVerified = entry.authorVerified;
+  }
+  if (typeof entry.aiMade === "boolean") meta.aiMade = entry.aiMade;
   return meta;
+}
+
+function toPublicListItem(entry: StreamMetaV3) {
+  const item: Omit<StreamMetaV3, "contributor" | "submittedAt"> = {
+    id: entry.id,
+    title: entry.title,
+    author: entry.author,
+    authorId: entry.authorId,
+    lengthSeconds: entry.lengthSeconds,
+    expiresAt: entry.expiresAt,
+  };
+  if (entry.genre) item.genre = entry.genre;
+  if (typeof entry.viewCount === "number") item.viewCount = entry.viewCount;
+  if (typeof entry.likeCount === "number") item.likeCount = entry.likeCount;
+  if (typeof entry.published === "number") item.published = entry.published;
+  if (typeof entry.authorVerified === "boolean") {
+    item.authorVerified = entry.authorVerified;
+  }
+  if (typeof entry.aiMade === "boolean") item.aiMade = entry.aiMade;
+  return item;
 }
 
 async function deleteExpiredStreamBlobs(
@@ -130,8 +183,7 @@ async function deleteExpiredStreamBlobs(
 }
 
 /**
- * One-time migration from legacy monolithic `streams-v1` to `streams-v2` + `s:<id>`.
- * Runs only when `streams-v2` does not exist yet, then deletes `streams-v1`.
+ * One-time migration from `streams-v2` (or legacy `streams-v1`) to `streams-v3`.
  */
 async function loadStreamsOrMigrate(
   blobStore: ReturnType<typeof getStore>,
@@ -142,31 +194,60 @@ async function loadStreamsOrMigrate(
   })) as StreamsMap | null;
   if (existing !== null) return existing;
 
-  const legacy = (await blobStore.get(LEGACY_STREAMS_KEY, {
+  const v2 = (await blobStore.get(LEGACY_V2_KEY, {
+    type: "json",
+  })) as StreamsMap | null;
+  if (v2 !== null) {
+    const migrated: StreamsMap = {};
+    for (const [id, entry] of Object.entries(v2)) {
+      const normalizedId = entry?.id || id;
+      if (
+        !entry ||
+        !YOUTUBE_ID_RE.test(normalizedId) ||
+        entry.expiresAt <= nowSec
+      ) {
+        continue;
+      }
+      migrated[normalizedId] = { ...entry, id: normalizedId };
+    }
+    await blobStore.setJSON(STREAMS_KEY, migrated);
+    await blobStore.delete(LEGACY_V2_KEY);
+    return migrated;
+  }
+
+  const v1 = (await blobStore.get(LEGACY_V1_KEY, {
     type: "json",
   })) as Record<string, StoredStreamEntry> | null;
-  if (!legacy) return {};
+  if (!v1) return {};
 
   const migrated: StreamsMap = {};
   const writeOps: Promise<unknown>[] = [];
 
-  for (const [id, entry] of Object.entries(legacy)) {
-    if (!entry || entry.expiresAt <= nowSec || !entry.stub?.base) continue;
-    const normalized: StoredStreamEntry = { ...entry, id: entry.id || id };
-    migrated[normalized.id] = toStreamMeta(normalized);
+  for (const [id, entry] of Object.entries(v1)) {
+    const normalizedId = entry?.id || id;
+    if (
+      !entry ||
+      !YOUTUBE_ID_RE.test(normalizedId) ||
+      entry.expiresAt <= nowSec ||
+      !entry.stub?.base
+    ) {
+      continue;
+    }
+    const normalized: StoredStreamEntry = { ...entry, id: normalizedId };
+    migrated[normalizedId] = toStreamMeta(normalized);
     writeOps.push(
-      blobStore.setJSON(`${STREAM_PREFIX}${normalized.id}`, normalized),
+      blobStore.setJSON(`${STREAM_PREFIX}${normalizedId}`, normalized),
     );
   }
 
   await Promise.all(writeOps);
   await blobStore.setJSON(STREAMS_KEY, migrated);
-  await blobStore.delete(LEGACY_STREAMS_KEY);
+  await blobStore.delete(LEGACY_V1_KEY);
 
   return migrated;
 }
 
-function validateSubmission(
+export function validateSubmission(
   raw: unknown,
   nowSec: number,
 ): StoredStreamEntry | null {
@@ -174,20 +255,31 @@ function validateSubmission(
   const body = raw as Record<string, unknown>;
 
   const id = typeof body.id === "string" ? body.id.trim() : "";
-  if (!id || id.length > 32 || id.startsWith("nd:")) return null;
+  if (!YOUTUBE_ID_RE.test(id)) return null;
 
   const proxy = typeof body.proxy === "string" ? body.proxy.trim() : "";
-  if (!isValidHttpsUrl(proxy)) return null;
+  const proxyUrl = parseHttpsUrl(proxy);
+  if (!proxyUrl || !ALLOWED_PROXY_HOSTS.has(proxyUrl.hostname)) return null;
+
+  const isValidParams = (v: unknown) =>
+    typeof v === "string" || (typeof v === "object" && v !== null);
 
   const stub = body.stub as CompressedStreamStub | undefined;
   if (
     !stub ||
     typeof stub.base !== "string" ||
-    !isValidHttpsUrl(stub.base) ||
-    typeof stub.common !== "object" ||
-    !stub.common ||
+    !isValidParams(stub.common) ||
     !Array.isArray(stub.formats) ||
     stub.formats.length === 0
+  ) {
+    return null;
+  }
+
+  const baseUrl = parseHttpsUrl(stub.base);
+  if (
+    !baseUrl ||
+    (!baseUrl.hostname.endsWith(".googlevideo.com") &&
+      baseUrl.hostname !== proxyUrl.hostname)
   ) {
     return null;
   }
@@ -201,12 +293,17 @@ function validateSubmission(
       f &&
       typeof f.type === "string" &&
       (f.type.startsWith("audio") || f.type.startsWith("video")) &&
-      typeof f.d === "object" &&
-      f.d !== null,
+      isValidParams(f.d),
   );
   if (!validFormats.some((f) => f.type.startsWith("audio"))) return null;
 
-  return {
+  const genre =
+    typeof body.genre === "string" ? body.genre.trim().slice(0, 40) : "";
+  const viewCount = sanitizeOptionalNumber(body.viewCount);
+  const likeCount = sanitizeOptionalNumber(body.likeCount);
+  const published = sanitizeOptionalNumber(body.published);
+
+  const entry: StoredStreamEntry = {
     id,
     title: typeof body.title === "string" ? body.title.slice(0, 200) : "",
     author: typeof body.author === "string" ? body.author.slice(0, 120) : "",
@@ -215,7 +312,7 @@ function validateSubmission(
     lengthSeconds: Number.isFinite(Number(body.lengthSeconds))
       ? Math.max(0, Math.floor(Number(body.lengthSeconds)))
       : 0,
-    proxy,
+    proxy: proxyUrl.origin,
     expiresAt,
     stub: {
       base: stub.base,
@@ -224,6 +321,17 @@ function validateSubmission(
     },
     submittedAt: nowSec,
   };
+
+  if (genre) entry.genre = genre;
+  if (typeof viewCount === "number") entry.viewCount = viewCount;
+  if (typeof likeCount === "number") entry.likeCount = likeCount;
+  if (typeof published === "number") entry.published = published;
+  if (typeof body.authorVerified === "boolean") {
+    entry.authorVerified = body.authorVerified;
+  }
+  if (typeof body.aiMade === "boolean") entry.aiMade = body.aiMade;
+
+  return entry;
 }
 
 export default async (request: Request, _context: Context) => {
@@ -244,12 +352,26 @@ export default async (request: Request, _context: Context) => {
     });
   }
 
-  const token = request.headers.get("x-community-token")?.trim() || "";
-  const contributorId = token ? (await sha256Hex(token)).slice(0, 24) : "";
+  const rawToken = request.headers.get("x-community-token")?.trim() || "";
+  const validToken = TOKEN_HEX_RE.test(rawToken) ? rawToken : "";
+  const contributorId = validToken
+    ? (await sha256Hex(validToken)).slice(0, 24)
+    : "";
 
   if (request.method === "GET") {
     const lookupId = url.searchParams.get("id")?.trim();
-    if (lookupId) {
+    if (
+      lookupId !== null &&
+      lookupId !== undefined &&
+      url.searchParams.has("id")
+    ) {
+      if (!YOUTUBE_ID_RE.test(lookupId)) {
+        return new Response(JSON.stringify(null), {
+          status: 400,
+          headers: jsonHeaders,
+        });
+      }
+
       let entry = (await blobStore.get(`${STREAM_PREFIX}${lookupId}`, {
         type: "json",
       })) as StoredStreamEntry | null;
@@ -267,11 +389,14 @@ export default async (request: Request, _context: Context) => {
           headers: jsonHeaders,
         });
       }
+
+      const remainingSec = Math.max(1, entry.expiresAt - nowSec);
+      const sMaxAge = Math.min(remainingSec, 15 * 60);
       const { contributor: _contributor, ...publicEntry } = entry;
       return new Response(JSON.stringify(publicEntry), {
         headers: {
           "content-type": "application/json",
-          "Cache-Control": "public, max-age=60",
+          "Cache-Control": `public, max-age=${remainingSec}, s-maxage=${sMaxAge}`,
         },
       });
     }
@@ -291,14 +416,7 @@ export default async (request: Request, _context: Context) => {
 
     const items = Object.values(streams)
       .sort((a, b) => b.submittedAt - a.submittedAt)
-      .map((entry) => ({
-        id: entry.id,
-        title: entry.title,
-        author: entry.author,
-        authorId: entry.authorId,
-        lengthSeconds: entry.lengthSeconds,
-        expiresAt: entry.expiresAt,
-      }));
+      .map(toPublicListItem);
 
     let credits: number | undefined;
     let voucher: string | undefined;
@@ -346,7 +464,32 @@ export default async (request: Request, _context: Context) => {
       nowSec,
     );
 
-    const isNewOrRefreshed = !streams[entry.id];
+    // Refuse to overwrite an already-active s:<id> entry.
+    if (streams[entry.id] && streams[entry.id].expiresAt > nowSec) {
+      let credits: number | undefined;
+      let voucher: string | undefined;
+      if (contributorId) {
+        const creditsMap =
+          ((await blobStore.get(CREDITS_KEY, {
+            type: "json",
+          })) as CreditsMap | null) || {};
+        credits = creditsMap[contributorId] || 0;
+        if (secret) {
+          voucher = await signVoucher(contributorId, credits, secret);
+        }
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          id: entry.id,
+          duplicate: true,
+          credits,
+          voucher,
+        }),
+        { status: 200, headers: jsonHeaders },
+      );
+    }
+
     if (contributorId) entry.contributor = contributorId;
     streams[entry.id] = toStreamMeta(entry);
 
@@ -359,7 +502,7 @@ export default async (request: Request, _context: Context) => {
     let credits: number | undefined;
     let voucher: string | undefined;
 
-    if (contributorId && isNewOrRefreshed) {
+    if (contributorId) {
       const creditsMap =
         ((await blobStore.get(CREDITS_KEY, {
           type: "json",
