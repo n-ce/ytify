@@ -6,6 +6,7 @@ declare global {
   type SyncState = "synced" | "syncing" | "dirty" | "error";
   type Features =
     | "search"
+    | "discover"
     | "library"
     | "navidrome"
     | "player"
@@ -51,6 +52,8 @@ declare global {
     authorId: string;
     img?: string;
     modified?: number;
+    playCount?: number; // Device-local play count for smart OPFS cache eviction
+    lastPlayed?: number; // Device-local last-played timestamp (ms)
     albumId?: string;
     albumTitle?: string;
     audioMeta?: TrackAudioMeta;
@@ -97,6 +100,8 @@ declare global {
     items?: YTItem[];
     albums?: YTAlbumItem[];
     eps?: YTAlbumItem[];
+    featuredOn?: YTPlaylistItem[];
+    relatedArtists?: YTArtistItem[];
   }
 
   interface YTAlbumItem extends ListItem {
@@ -152,6 +157,12 @@ declare global {
     authorId: string;
     liveNow: boolean;
     proxy?: string;
+    genre?: string;
+    viewCount?: number;
+    likeCount?: number;
+    published?: number;
+    authorVerified?: boolean;
+    aiMade?: boolean;
   };
 
   type RecommendedVideo = Invidious["recommendedVideos"][number];

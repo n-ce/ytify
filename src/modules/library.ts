@@ -28,19 +28,19 @@ import {
   deleteTracks,
   getAllTracks,
   getTrack,
+  isTrackStoreInitialized,
   putTrack,
   putTracks,
   replaceAllTracks,
 } from "@modules/trackStore";
+import type { CollectionOp, ListKey, ListOp } from "@modules/cloudSync";
 
 /** The OPFS-backed "Cached" collection. Device-local: it never syncs. */
 export const CACHED_COLLECTION = "cached";
-
-/** The algorithmically ranked "Discovery" collection. Virtual: never stored. */
-export const DISCOVERY_COLLECTION = "discovery";
+const MAX_HISTORY_SIZE = 1000;
 
 /** Collections that are not user-managed localStorage collection lists. */
-const PSEUDO_COLLECTIONS = [CACHED_COLLECTION, DISCOVERY_COLLECTION];
+const PSEUDO_COLLECTIONS = [CACHED_COLLECTION];
 
 /** localStorage `library_` keys that hold something other than a collection list. */
 const NON_COLLECTION_KEYS = [
@@ -68,20 +68,36 @@ export const RESERVED_COLLECTIONS: Record<
   listenLater: ["ri-calendar-schedule-fill", "library_listen_later"],
   liked: ["ri-thumb-up-fill", "library_liked"],
   cached: ["ri-thunderstorms-fill", "hub_cached"],
-  discovery: ["ri-compass-3-fill", "hub_discovery"],
+};
+
+const queueCollectionOp = (
+  name: string,
+  op: CollectionOp,
+  tracks?: TrackItem[],
+) => {
+  if (!store.config.dbsync || name === CACHED_COLLECTION) return;
+  void import("@modules/cloudSync").then((m) =>
+    m.recordCollectionOp(name, op, tracks),
+  );
+};
+
+const queueListOp = (key: ListKey, op: ListOp) => {
+  if (!store.config.dbsync) return;
+  void import("@modules/cloudSync").then((m) => m.recordListOp(key, op));
 };
 
 export const syncLibrary = (
-  action: "add" | "remove" | "schedule" | "init",
-  id?: string,
+  action: "tracks" | "schedule" | "init" | "boot",
+  tracks?: TrackItem[],
 ) => {
-  if (store.config.dbsync)
-    import("@modules/cloudSync").then((m) => {
-      if (action === "add" && id) m.addDirtyTrack(id);
-      else if (action === "remove" && id) m.removeDirtyTrack(id);
-      else if (action === "schedule") m.scheduleSync();
-      else if (action === "init") m.runSync(store.config.dbsync!);
-    });
+  if (!store.config.dbsync) return;
+  void import("@modules/cloudSync").then((m) => {
+    if (action === "tracks" && tracks?.length) m.recordTrackUpdates(tracks);
+    else if (action === "schedule") m.scheduleSync();
+    else if (action === "boot") m.maybeBootSync();
+    else if (action === "init")
+      void m.runSync(store.config.dbsync!, { force: true });
+  });
 };
 
 // New Library V2 utils
@@ -182,16 +198,6 @@ export function getCollectionItems(collectionId: string): YTItem[] {
     );
   }
 
-  if (collectionId === DISCOVERY_COLLECTION) {
-    return (
-      (store.drawer.discovery || []) as (YTItem & { frequency: number })[]
-    ).map((item) => ({
-      ...item,
-      type: (item.type || "video") as "video" | "song",
-      context: { src: "collection" as const, id: DISCOVERY_COLLECTION },
-    }));
-  }
-
   return toCollectionItems(
     getCollection(collectionId),
     getTracksMap(),
@@ -203,7 +209,7 @@ export function getCollectionItems(collectionId: string): YTItem[] {
  * Track ids held by any collection other than `exclude`, including the
  * OPFS-backed cached collection. Used for reference counting before pruning.
  */
-const getReferencedTrackIds = (exclude?: string) => {
+export const getReferencedTrackIds = (exclude?: string) => {
   const referenced = new Set<string>();
   for (const key of getCollectionsKeys()) {
     if (key === exclude) continue;
@@ -253,6 +259,7 @@ export function saveLists<T extends "channels" | "playlists">(
 ) {
   lsSetJSON(`library_${type}`, data);
   metaUpdater(type);
+  queueListOp(type, { replace: data });
   rehydrateStores();
 }
 
@@ -265,6 +272,7 @@ export function saveAlbumToLibrary(albumId: string, albumData: Album) {
   if (!albums.find((a) => a.id === albumId)) {
     albums.push(albumData);
     saveLibraryAlbums(albums);
+    queueListOp("albums", { upsert: [albumData] });
   }
   metaUpdater("albums");
   rehydrateStores();
@@ -274,24 +282,37 @@ export function removeAlbumFromLibrary(albumId: string) {
   const albums = getLibraryAlbums();
   const newAlbums = albums.filter((a) => a.id !== albumId);
   saveLibraryAlbums(newAlbums);
+  queueListOp("albums", { removeIds: [albumId] });
   metaUpdater("albums");
   rehydrateStores();
 }
 
 export function recordTrackPlay(track: TrackItem) {
   if (!track?.id) return;
-  const { id } = track;
+  const now = Date.now();
+  const existing = getTrack(track.id);
 
-  if (!getTrack(id)) {
-    void putTrack({
-      id: track.id,
-      title: track.title,
-      duration: track.duration,
-      author: track.author,
-      authorId: track.authorId || "",
-      modified: Date.now(),
-    });
-  }
+  const entry: TrackItem = existing
+    ? {
+        ...existing,
+        playCount: (existing.playCount || 0) + 1,
+        lastPlayed: now,
+      }
+    : {
+        id: track.id,
+        title: track.title,
+        duration: track.duration,
+        author: track.author,
+        authorId: track.authorId || "",
+        modified: now,
+        playCount: 1,
+        lastPlayed: now,
+      };
+  if (track.img && !entry.img) entry.img = track.img;
+  if (track.albumId && !entry.albumId) entry.albumId = track.albumId;
+  if (track.albumTitle && !entry.albumTitle)
+    entry.albumTitle = track.albumTitle;
+  void putTrack(entry);
 
   setStore((s) => {
     s.libraryUpdated = (s.libraryUpdated || 0) + 1;
@@ -363,7 +384,9 @@ export function addToCollection(name: string, data: TrackItem[]) {
   const prepend = ["history", "favorites", "liked"].includes(name);
   const deviceLocal = name === CACHED_COLLECTION;
   const now = Date.now();
+  const addedIds: string[] = [];
   const toSave: TrackItem[] = [];
+  const tracksForSync: TrackItem[] = [];
 
   for (const item of data) {
     if (!item?.id) continue;
@@ -375,21 +398,39 @@ export function addToCollection(name: string, data: TrackItem[]) {
     if (prepend) collection.unshift(id);
     else collection.push(id);
 
+    addedIds.push(id);
+
     const existing = getTrack(id);
     if (!existing) {
-      toSave.push({ ...item, modified: item.modified || now });
+      const saved: TrackItem = { ...item, modified: item.modified || now };
+      toSave.push(saved);
+      if (!deviceLocal) tracksForSync.push(saved);
     } else if (!existing.modified) {
-      toSave.push({ ...existing, modified: now });
+      const saved: TrackItem = { ...existing, modified: now };
+      toSave.push(saved);
+      if (!deviceLocal) tracksForSync.push(saved);
+    } else if (!deviceLocal) {
+      tracksForSync.push(existing);
     }
+  }
 
-    if (!deviceLocal) syncLibrary("add", id);
+  if (name === "history" && collection.length > MAX_HISTORY_SIZE) {
+    collection.length = MAX_HISTORY_SIZE;
   }
 
   saveCollection(name, collection);
   if (toSave.length > 0) void putTracks(toSave);
   metaUpdater(name);
 
-  if (deviceLocal) syncAudioCache(data.map((item) => item?.id).filter(Boolean));
+  if (!deviceLocal && addedIds.length > 0) {
+    queueCollectionOp(
+      name,
+      { kind: "patch", upsert: addedIds, prepend },
+      tracksForSync,
+    );
+  }
+
+  if (deviceLocal) syncAudioCache(addedIds);
 
   if (store.list.id === name) rehydrateStores();
 }
@@ -416,13 +457,15 @@ export function removeFromCollection(name: string, ids: string[]) {
 
   for (const id of removed) {
     if (references.has(id)) continue;
-
     toDelete.push(id);
-    if (!deviceLocal) syncLibrary("remove", id);
   }
 
   if (toDelete.length > 0) void deleteTracks(toDelete);
   metaUpdater(name);
+
+  if (!deviceLocal) {
+    queueCollectionOp(name, { kind: "patch", remove: removed });
+  }
 
   if (deviceLocal) removed.forEach((id) => deleteCachedOpus(id));
 
@@ -441,17 +484,13 @@ export function deleteCollection(name: string) {
 
   for (const id of ids) {
     if (references.has(id)) continue;
-
     toDelete.push(id);
-    if (!deviceLocal) syncLibrary("remove", id);
   }
 
   if (toDelete.length > 0) void deleteTracks(toDelete);
 
   if (!deviceLocal) {
-    if (store.config.dbsync) {
-      import("@modules/cloudSync").then((m) => m.markCollectionDeleted(name));
-    }
+    queueCollectionOp(name, { kind: "delete" });
     metaUpdater(name, true);
   }
 
@@ -469,11 +508,18 @@ export const metaUpdater = (key: string, remove?: boolean) => {
   else meta[key] = timestamp;
 
   lsSetJSON("library_meta", meta);
-  setStore((s) => {
-    s.syncState = "dirty";
-  });
-  syncLibrary("schedule");
+  if (store.config.dbsync) {
+    setStore((s) => {
+      s.syncState = "dirty";
+    });
+  }
 };
+
+export function recordCollectionReplace(name: string, ids: string[]) {
+  saveCollection(name, ids);
+  metaUpdater(name);
+  queueCollectionOp(name, { kind: "replace", ids });
+}
 
 export function createCollection(title: string) {
   const taken =
@@ -487,6 +533,7 @@ export function createCollection(title: string) {
 
   saveCollection(title, []);
   metaUpdater(title);
+  queueCollectionOp(title, { kind: "replace", ids: [] });
   rehydrateStores();
 }
 
@@ -506,6 +553,11 @@ export function renameCollection(oldName: string, newName: string) {
   lsRemove("library_" + oldName);
   metaUpdater(oldName, true);
   metaUpdater(newName);
+  if (store.config.dbsync) {
+    void import("@modules/cloudSync").then((m) =>
+      m.recordCollectionRename(oldName, newName, collectionItems),
+    );
+  }
   rehydrateStores();
 }
 
@@ -548,11 +600,9 @@ export async function fetchCollection(
   const display =
     id === CACHED_COLLECTION
       ? t("hub_cached")
-      : id === DISCOVERY_COLLECTION
-        ? t("hub_discovery")
-        : shared
-          ? "Shared Collection"
-          : id;
+      : shared
+        ? "Shared Collection"
+        : id;
   const { reservedCollections } = store.list;
   const isReserved = reservedCollections.includes(id);
 
@@ -604,15 +654,14 @@ function getLocalCollection(
   sortOverride?: { sortBy?: SortBy; sortOrder?: "asc" | "desc" },
 ) {
   const isCached = collection === CACHED_COLLECTION;
-  const isDiscovery = collection === DISCOVERY_COLLECTION;
 
-  if (isCached || isDiscovery) {
+  if (isCached) {
     const rawItems = getCollectionItems(collection);
     const items: YTItem[] = rawItems.map((item) => ({
       ...item,
       type: (item.type || "video") as "video" | "song",
     }));
-    const displayName = isCached ? t("hub_cached") : t("hub_discovery");
+    const displayName = t("hub_cached");
     // Both are local and already ordered, so neither is shared nor re-sorted.
     const flags = {
       type: "collection" as const,
@@ -749,6 +798,9 @@ export function cleanseLibraryData() {
     lsSetJSON("drawer", storedDrawer);
   }
 
+  // Never prune collections or tracks before IndexedDB finishes hydrating.
+  if (!isTrackStoreInitialized()) return;
+
   // 1. Get all tracks from trackStore
   const rawTracks = getTracksMap();
 
@@ -756,36 +808,42 @@ export function cleanseLibraryData() {
   const collections = getCollectionsKeys();
   const referencedTrackIds = getReferencedTrackIds();
 
-  // 3. Cleanse library_tracks: Only keep tracks that are referenced and strip extra properties
-  const cleanedTracks: Collection = {};
-  let tracksCleaned = false;
+  // 3. Cleanse tracks incrementally while preserving canonical song fields.
+  const toUpdate: TrackItem[] = [];
+  const toDelete: string[] = [];
 
   for (const id in rawTracks) {
-    if (id && referencedTrackIds.has(id)) {
-      const track = rawTracks[id];
-      const cleanedTrack: TrackItem = {
-        id: track.id,
-        title: track.title,
-        duration: track.duration,
-        author: track.author,
-        authorId: track.authorId || "",
-        modified: track.modified || Date.now(),
-      };
+    if (!id || !referencedTrackIds.has(id)) {
+      if (id) toDelete.push(id);
+      continue;
+    }
 
-      cleanedTracks[id] = cleanedTrack;
+    const track = rawTracks[id];
+    const cleanedTrack: TrackItem = {
+      id: track.id,
+      title: track.title,
+      duration: track.duration,
+      author: track.author,
+      authorId: track.authorId || "",
+      modified: track.modified || Date.now(),
+    };
+    if (track.img) cleanedTrack.img = track.img;
+    if (track.albumId) cleanedTrack.albumId = track.albumId;
+    if (track.albumTitle) cleanedTrack.albumTitle = track.albumTitle;
+    if (typeof track.playCount === "number" && track.playCount > 0) {
+      cleanedTrack.playCount = track.playCount;
+    }
+    if (typeof track.lastPlayed === "number" && track.lastPlayed > 0) {
+      cleanedTrack.lastPlayed = track.lastPlayed;
+    }
 
-      if (
-        !tracksCleaned &&
-        Object.keys(track).length !== Object.keys(cleanedTrack).length
-      ) {
-        tracksCleaned = true;
-      }
-    } else {
-      tracksCleaned = true;
+    if (Object.keys(track).length !== Object.keys(cleanedTrack).length) {
+      toUpdate.push(cleanedTrack);
     }
   }
 
-  if (tracksCleaned) saveTracksMap(cleanedTracks);
+  if (toUpdate.length > 0) void putTracks(toUpdate);
+  if (toDelete.length > 0) void deleteTracks(toDelete);
 
   // 4. Cleanse all other collections from empty or missing IDs
   for (const key of [...collections, CACHED_COLLECTION]) {
@@ -796,6 +854,9 @@ export function cleanseLibraryData() {
         `Found and removed ${collection.length - validCollection.length} invalid entries from '${key}' collection.`,
       );
       saveCollection(key, validCollection);
+      if (key !== CACHED_COLLECTION) {
+        queueCollectionOp(key, { kind: "replace", ids: validCollection });
+      }
     }
   }
 }

@@ -1,16 +1,116 @@
 import { proxyHandler } from "@modules/playback";
+import { getTrack } from "@modules/trackStore";
 import { store } from "@stores";
 import {
   extractUrlExpiry,
   generateImageUrl,
   hasLS,
   lsGetJSON,
+  lsKeys,
   lsRemove,
   lsSetJSON,
 } from "@utils";
 
 const OPFS_DIR = "opus_cache";
 const CACHED_STORAGE_KEY = "library_cached";
+
+/** Skip caching any single audio item larger than 15 MB (prevents huge podcasts/mixes blowing quota). */
+export const MAX_CACHE_ITEM_BYTES = 15 * 1024 * 1024;
+/** Soft OPFS byte budget (500 MB) with 15% hysteresis (evicts down to 425 MB). */
+export const CACHE_BUDGET_BYTES = 500 * 1024 * 1024;
+const CACHE_TARGET_BYTES = Math.floor(CACHE_BUDGET_BYTES * 0.85);
+const RECENCY_HALF_LIFE_DAYS = 14;
+const NON_COLLECTION_LS_KEYS = new Set([
+  "channels",
+  "playlists",
+  "albums",
+  "tracks",
+  "meta",
+  "cached",
+  "history",
+  "frequently_played",
+]);
+
+export interface RetentionInput {
+  id: string;
+  sizeBytes: number;
+  playCount: number;
+  lastPlayedMs: number;
+  nowMs: number;
+  inFavorites: boolean;
+  inLiked: boolean;
+  inListenLater: boolean;
+  customCollectionCount: number;
+}
+
+/**
+ * Computes a retention score for smart OPFS cache eviction (higher = keep longer):
+ * - Collection intent: favorites (+10), liked (+6), listenLater (+4), custom playlists (+6 +2/extra up to +10)
+ * - Play frequency: logarithmic `3 * log2(1 + playCount)`
+ * - Recency: exponential decay `6 * 0.5^(ageDays / 14)`
+ * - Size efficiency: `-0.2` per MB so large items must earn their space
+ */
+export function computeRetentionScore(input: RetentionInput): number {
+  let score = 0;
+  if (input.inFavorites) score += 10;
+  if (input.inLiked) score += 6;
+  if (input.inListenLater) score += 4;
+  if (input.customCollectionCount > 0) {
+    score += Math.min(10, 6 + (input.customCollectionCount - 1) * 2);
+  }
+  if (input.playCount > 0) {
+    score += Math.log2(1 + input.playCount) * 3;
+  }
+  if (input.lastPlayedMs > 0) {
+    const ageDays = Math.max(
+      0,
+      (input.nowMs - input.lastPlayedMs) / (24 * 60 * 60 * 1000),
+    );
+    score += 6 * Math.pow(0.5, ageDays / RECENCY_HALF_LIFE_DAYS);
+  }
+  score -= input.sizeBytes / (5 * 1024 * 1024);
+  return score;
+}
+
+function buildCollectionMembership(): {
+  favorites: Set<string>;
+  liked: Set<string>;
+  listenLater: Set<string>;
+  customCounts: Map<string, number>;
+} {
+  const favorites = new Set(lsGetJSON<string[]>("library_favorites", []));
+  const liked = new Set(lsGetJSON<string[]>("library_liked", []));
+  const listenLater = new Set(lsGetJSON<string[]>("library_listenLater", []));
+  const customCounts = new Map<string, number>();
+
+  for (const key of lsKeys("library_")) {
+    const name = key.slice(8);
+    if (
+      NON_COLLECTION_LS_KEYS.has(name) ||
+      name === "favorites" ||
+      name === "liked" ||
+      name === "listenLater"
+    ) {
+      continue;
+    }
+    const ids = lsGetJSON<unknown>(key, []);
+    if (!Array.isArray(ids)) continue;
+    for (const id of ids) {
+      if (typeof id === "string" && id) {
+        customCounts.set(id, (customCounts.get(id) || 0) + 1);
+      }
+    }
+  }
+
+  return { favorites, liked, listenLater, customCounts };
+}
+
+function exceedsMaxItemBytes(
+  rawSize: string | number | null | undefined,
+): boolean {
+  const bytes = Number(rawSize);
+  return Number.isFinite(bytes) && bytes > MAX_CACHE_ITEM_BYTES;
+}
 
 // In-memory cache for Object URLs to avoid duplicate createObjectURL allocations.
 // Keyed by file name, since a track can hold both a landscape and a square thumb.
@@ -358,16 +458,61 @@ async function cacheHighestQualityOpus(
 
     if (!bestStream?.url) return false;
 
+    // Pre-flight size guard: skip caching oversized items (podcasts, long mixes) before downloading.
+    if (exceedsMaxItemBytes(bestStream.clen)) {
+      console.log(
+        `[OPFS] Skipping ${id}: clen ${bestStream.clen} exceeds ${MAX_CACHE_ITEM_BYTES} bytes`,
+      );
+      return false;
+    }
+
     const streamUrl = proxyHandler(bestStream.url, true);
     const res = await fetch(streamUrl);
     if (!res.ok || !res.body) return false;
 
+    if (exceedsMaxItemBytes(res.headers.get("content-length"))) {
+      void res.body.cancel();
+      console.log(
+        `[OPFS] Skipping ${id}: content-length exceeds ${MAX_CACHE_ITEM_BYTES} bytes`,
+      );
+      return false;
+    }
+
     const dir = await getOpfsAudioDir();
     if (!dir) return false;
 
+    // Stream with an enforced byte cap in case both clen and content-length were omitted.
     const fileHandle = await dir.getFileHandle(`${id}.opus`, { create: true });
     const writable = await fileHandle.createWritable();
-    await res.body.pipeTo(writable);
+    let writtenBytes = 0;
+    let abortedForSize = false;
+    const reader = res.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        writtenBytes += value.byteLength;
+        if (writtenBytes > MAX_CACHE_ITEM_BYTES) {
+          abortedForSize = true;
+          await reader.cancel();
+          break;
+        }
+        await writable.write(value);
+      }
+      if (abortedForSize) {
+        await writable.abort();
+        await dir.removeEntry(`${id}.opus`).catch(() => {});
+        console.log(
+          `[OPFS] Aborted caching ${id}: exceeded ${MAX_CACHE_ITEM_BYTES} bytes`,
+        );
+        return false;
+      }
+      await writable.close();
+    } catch (streamErr) {
+      await writable.abort().catch(() => {});
+      await dir.removeEntry(`${id}.opus`).catch(() => {});
+      throw streamErr;
+    }
 
     touchCachedTrack(id);
 
@@ -404,7 +549,9 @@ export async function cacheTracks(
 }
 
 /**
- * Evicts least-recently-used tracks until the cache fits within storage limits.
+ * Smart eviction: keeps total OPFS cache under `CACHE_BUDGET_BYTES` (500 MB,
+ * evicting down to 425 MB hysteresis target) by removing the lowest-scoring
+ * items first using collection membership, play frequency, recency, and size.
  * Returns the evicted track IDs.
  */
 export async function enforceCacheLimit(): Promise<string[]> {
@@ -429,34 +576,55 @@ export async function enforceCacheLimit(): Promise<string[]> {
 
   let totalBytes = 0;
   for (const size of sizes.values()) totalBytes += size;
+  if (totalBytes <= CACHE_BUDGET_BYTES) return [];
 
-  // Oldest first, so the tail of the recency list is the first to go.
   const known = getCachedTrackIdsSync();
-  const byAge = [
-    ...known.filter((id) => sizes.has(id)),
-    ...[...sizes.keys()].filter((id) => !known.includes(id)),
-  ].reverse();
+  const knownRank = new Map<string, number>();
+  known.forEach((id, idx) => knownRank.set(id, idx));
+
+  const membership = buildCollectionMembership();
+  const nowMs = Date.now();
+
+  const candidates = Array.from(sizes.entries()).map(([id, sizeBytes]) => {
+    const track = getTrack(id);
+    const score = computeRetentionScore({
+      id,
+      sizeBytes,
+      playCount: track?.playCount || 0,
+      lastPlayedMs: track?.lastPlayed || track?.modified || 0,
+      nowMs,
+      inFavorites: membership.favorites.has(id),
+      inLiked: membership.liked.has(id),
+      inListenLater: membership.listenLater.has(id),
+      customCollectionCount: membership.customCounts.get(id) || 0,
+    });
+    // Higher knownRank = older / less recently used (unknown files go first).
+    const lruRank = knownRank.has(id)
+      ? knownRank.get(id)!
+      : Number.MAX_SAFE_INTEGER;
+    return { id, sizeBytes, score, lruRank };
+  });
+
+  // Evict lowest retention score first; break ties by least-recently-used.
+  candidates.sort((a, b) => a.score - b.score || b.lruRank - a.lruRank);
 
   const evicted: string[] = [];
-  // Evict if we have more than reasonable number of cached items or just ensure cleanup
-  // Simple approach: evict oldest if there are many items to prevent unbounded growth
-  if (byAge.length > 100) {
-    for (const id of byAge) {
-      if (byAge.length - evicted.length <= 50) break;
-      try {
-        await dir.removeEntry(`${id}.opus`);
-      } catch {}
-      await removeThumbnailFiles(dir, id);
-      totalBytes -= sizes.get(id) || 0;
-      evicted.push(id);
-    }
+  for (const item of candidates) {
+    if (totalBytes <= CACHE_TARGET_BYTES) break;
+    try {
+      await dir.removeEntry(`${item.id}.opus`);
+    } catch {}
+    await removeThumbnailFiles(dir, item.id);
+    totalBytes -= item.sizeBytes;
+    evicted.push(item.id);
   }
 
   if (evicted.length) {
-    writeCachedIds(
-      getCachedTrackIdsSync().filter((id) => !evicted.includes(id)),
+    const evictedSet = new Set(evicted);
+    writeCachedIds(known.filter((id) => !evictedSet.has(id)));
+    console.log(
+      `[OPFS] Smart-evicted ${evicted.length} track(s), now ~${Math.round(totalBytes / (1024 * 1024))} MB`,
     );
-    console.log(`[OPFS] Evicted ${evicted.length} track(s)`);
   }
 
   return evicted;

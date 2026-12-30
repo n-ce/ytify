@@ -5,7 +5,15 @@ if (typeof (globalThis as any).location === "undefined") {
 if (typeof (globalThis as any).history === "undefined") {
   (globalThis as any).history = {
     state: {},
-    replaceState: () => {},
+    replaceState: (state: unknown, _title: string, url?: string | URL) => {
+      (globalThis as any).history.state = state;
+      if (url !== undefined) {
+        (globalThis as any).location = new URL(
+          String(url),
+          (globalThis as any).location.href,
+        );
+      }
+    },
   };
 }
 if (typeof (globalThis as any).document === "undefined") {

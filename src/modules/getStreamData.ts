@@ -3,6 +3,7 @@ import { normalizeInstanceUrl } from "@config";
 import { shuffle } from "@utils";
 import { streamCache } from "./audioCache";
 import { getContributorToken, lookupCommunityStream } from "./community";
+import { pushStreamStage } from "./playback";
 
 const INSTANCES = [
   "https://invidious.f5.si",
@@ -73,15 +74,23 @@ export default async function (
       }
     }
 
-    // 0. Try shared community extraction cache (O(1) local index check first)
+    // 0. Try shared community extraction cache (direct lookup on cold start too)
+    pushStreamStage(id, "CS");
     const shared = await lookupCommunityStream(id, signal, excludeProxies);
     if (shared) {
       return shared;
     }
 
     // 1. Try current proxy first if available and not excluded
+    let ivAttempt = 0;
+    const labelIv = (proxy: string) => {
+      const idx = INSTANCES.indexOf(proxy);
+      return idx >= 0 ? `IV${idx + 1}` : `IV${++ivAttempt}`;
+    };
+
     const currentProxy = store.player.proxy;
     if (currentProxy && !excludeProxies.includes(currentProxy)) {
+      pushStreamStage(id, labelIv(currentProxy));
       try {
         const data = await fetchData(currentProxy);
         data.proxy = currentProxy;
@@ -96,6 +105,7 @@ export default async function (
     // 2. One by one retry through all non-excluded instances (fresh shuffle per call)
     for (const proxy of shuffle([...INSTANCES])) {
       if (proxy === currentProxy || excludeProxies.includes(proxy)) continue;
+      pushStreamStage(id, labelIv(proxy));
       try {
         const data = await fetchData(proxy);
         data.proxy = proxy;
@@ -106,6 +116,7 @@ export default async function (
     }
 
     // 3. Last resort: Emergency Fallback (Local Edge Function)
+    pushStreamStage(id, "YF");
     try {
       console.warn("All proxies failed, attempting emergency fallback...");
       const data = await fetchData("");

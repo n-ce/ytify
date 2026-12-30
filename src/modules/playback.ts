@@ -5,7 +5,8 @@ import {
   isTopicAuthor,
   stripTopic,
 } from "@utils";
-import { getTracksMap, saveTracksMap } from "@modules/library";
+import { getTracksMap, syncLibrary } from "@modules/library";
+import { putTrack } from "@modules/trackStore";
 import {
   getCachedOpusUrl,
   getCachedThumbnailUrl,
@@ -173,10 +174,14 @@ export async function applyMetadata(data: TrackItem) {
         applyMetadata(fixed);
         const tracks = getTracksMap();
         if (tracks[data.id]) {
-          tracks[data.id].author = fixed.author;
-          tracks[data.id].authorId = fixed.authorId;
-          tracks[data.id].modified = Date.now();
-          saveTracksMap(tracks);
+          const updated: TrackItem = {
+            ...tracks[data.id],
+            author: fixed.author,
+            authorId: fixed.authorId,
+            modified: Date.now(),
+          };
+          void putTrack(updated);
+          syncLibrary("tracks", [updated]);
           setStore((s) => {
             s.libraryUpdated = (s.libraryUpdated || 0) + 1;
           });
@@ -221,6 +226,34 @@ async function applyAudioStreams(
   const target = prefetchNode || store.player.audio;
   delete target.dataset.retried;
   target.src = proxyHandler(stream.url, Boolean(prefetchNode));
+}
+
+let trailId = "";
+let trailStages: string[] = [];
+let trailIv: string[] = [];
+
+function renderTrail(): string {
+  const parts = [...trailStages];
+  if (trailIv.length) parts.push(`IV (${trailIv.join(" |> ")})`);
+  return parts.join(" |> ");
+}
+
+export function resetStreamTrail(id: string): void {
+  trailId = id;
+  trailStages = [];
+  trailIv = [];
+}
+
+export function pushStreamStage(id: string, stage: string): void {
+  if (trailId !== id) resetStreamTrail(id);
+  if (stage.startsWith("IV")) {
+    if (!trailIv.includes(stage)) trailIv.push(stage);
+  } else if (!trailStages.includes(stage)) {
+    trailStages.push(stage);
+  }
+  setStore((s) => {
+    s.player.status = renderTrail();
+  });
 }
 
 let playerAbortController: AbortController;
@@ -275,7 +308,12 @@ export async function player(id?: string) {
 
     setStore((s) => {
       s.player.playbackState = "loading";
-      s.player.status = "Loading Audio...";
+      if (trailId !== id) {
+        resetStreamTrail(id);
+        s.player.status = "Loading audio…";
+      } else {
+        s.player.status = renderTrail() || "Loading audio…";
+      }
     });
   }
 
@@ -331,12 +369,9 @@ export async function player(id?: string) {
       mod.default(invidiousData.recommendedVideos),
     );
 
-  // related streams imported into discovery after 1min 40seconds, short streams are naturally filtered out
-
-  if (store.config.discover)
-    import("@modules/setDiscoveries").then((mod) => {
-      setTimeout(() => {
-        mod.default(id, invidiousData.recommendedVideos);
-      }, 1e5);
+  // Zero-credit fire-and-forget ingest of Invidious related edges into D1 discover.
+  if (store.config.discover && invidiousData.recommendedVideos?.length)
+    import("@modules/discover").then((mod) => {
+      void mod.submitRelatedEdges(id, invidiousData);
     });
 }

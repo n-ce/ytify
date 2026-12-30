@@ -1,14 +1,12 @@
 import { store, setStore, updateParam } from "@stores";
-import { player, applyMetadata } from "@modules/playback";
+import { player, applyMetadata, pushStreamStage } from "@modules/playback";
 import { stripTopic } from "@utils";
 
 export default function () {
-  setStore((s) => {
-    s.player.status = "Loading music information...";
-  });
-
   const { stream, audio } = store.player;
   const { author, id, title } = stream;
+
+  pushStreamStage(id, "FS");
 
   fetch(
     `https://fast-saavn-nine.vercel.app/api?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(stripTopic(author))}&duration=${encodeURIComponent(stream.duration)}`,
