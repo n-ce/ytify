@@ -1,5 +1,6 @@
 import { store, setConfig, setStore, t } from "@stores";
 import { CACHED_COLLECTION, getTracksMap } from "@modules/library";
+import { clearTracks, replaceAllTracks } from "@modules/trackStore";
 import { clearOpusCache } from "@modules/audioCache";
 import { downloadJSON, lsGetJSON, lsKeys, lsRemove, lsSetJSON } from "@utils";
 import { createSignal, lazy, Show } from "solid-js";
@@ -20,11 +21,19 @@ export default function Dropdown() {
       // Check for V2 library
       // Deconsolidate V2 library
       for (const key in importedData) {
-        if (importedData.hasOwnProperty(key)) {
+        if (Object.prototype.hasOwnProperty.call(importedData, key)) {
           // Device-local: it indexes OPFS audio that never travels with the file.
           if (key === CACHED_COLLECTION) continue;
+          if (key === "tracks") continue;
           lsSetJSON("library_" + key, importedData[key]);
         }
+      }
+      if (importedData.tracks && typeof importedData.tracks === "object") {
+        await replaceAllTracks(importedData.tracks as Collection);
+      }
+      if (store.config.dbsync) {
+        const { resetSyncCursor } = await import("@modules/cloudSync");
+        resetSyncCursor();
       }
       setStore((s) => {
         s.snackbar = t("library_imported"); // Reusing existing translation key
@@ -52,6 +61,9 @@ export default function Dropdown() {
       exportedData[name] = lsGetJSON(key, null);
     }
 
+    // Tracks live in IndexedDB (trackStore), not localStorage.
+    exportedData.tracks = getTracksMap();
+
     downloadJSON(filename, exportedData);
   }
 
@@ -67,8 +79,12 @@ export default function Dropdown() {
         lsRemove(key);
       }
 
-      // Cached audio lives in OPFS, which a localStorage wipe does not touch.
-      await clearOpusCache();
+      // Tracks live in IndexedDB and audio lives in OPFS; wipe both.
+      await Promise.all([clearTracks(), clearOpusCache()]);
+      if (store.config.dbsync) {
+        const { resetSyncCursor } = await import("@modules/cloudSync");
+        resetSyncCursor();
+      }
 
       location.reload();
     }

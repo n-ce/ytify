@@ -9,9 +9,7 @@ import getSearchSuggestions from "./getSearchSuggestions.js";
 import getSimilarSuggestions from "./getSimilarSuggestions.js";
 import getSubFeed from "./getSubFeed.js";
 // import getSongData from "./getSongData.js";
-import { getSharedTracks, upsertSharedTracks } from "./sharedTracks.js";
 import type {
-  D1Database,
   DurableObjectNamespace,
   ExecutionContext,
 } from "@cloudflare/workers-types";
@@ -20,7 +18,6 @@ export { UserSyncDO } from "./UserSyncDO.ts";
 
 export interface Env {
   USER_SYNC_DO?: DurableObjectNamespace;
-  TRACKS_DB?: D1Database;
   INTERNAL_TOKEN?: string;
   CATALOG_BASE_URL?: string;
   LB_TOKEN?: string;
@@ -86,7 +83,8 @@ export default {
     const corsHeaders: Record<string, string> = {
       "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, x-ytify-token",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, x-ytify-token",
     };
 
     if (request.method === "OPTIONS") {
@@ -118,6 +116,7 @@ export default {
       edgeCache &&
       request.method === "GET" &&
       !path.startsWith("sync") &&
+      !path.startsWith("v2/sync") &&
       !path.startsWith("library") &&
       path !== "syncHash" &&
       path !== "hash"
@@ -170,35 +169,6 @@ export default {
         });
       }
 
-      // Optional external deliverability check. Fail-open: only an explicit
-      // INVALID verdict rejects, so outages/timeouts never block a login.
-      const validatorUrl = `https://rapid-email-verifier.fly.dev/api/validate?email=${encodeURIComponent(trimmedEmail)}`;
-      const validatorAbort = new AbortController();
-      const validatorTimeout = setTimeout(() => validatorAbort.abort(), 3000);
-      try {
-        const emailResponse = await fetch(validatorUrl, {
-          signal: validatorAbort.signal,
-        });
-        if (emailResponse.ok) {
-          const emailData = (await emailResponse.json()) as {
-            status?: string;
-          };
-          if (emailData.status === "INVALID") {
-            return new Response("Email is not valid", {
-              status: 400,
-              headers: { ...corsHeaders, "Content-Type": "text/plain" },
-            });
-          }
-        }
-      } catch (error) {
-        console.warn(
-          "Optional email validator check skipped/timed out:",
-          error,
-        );
-      } finally {
-        clearTimeout(validatorTimeout);
-      }
-
       const normalizedEmail = trimmedEmail.toLowerCase();
       const combinedString = `${normalizedEmail}|${password}`;
       const msgBuffer = new TextEncoder().encode(combinedString);
@@ -213,44 +183,77 @@ export default {
       });
     }
 
-    // --- Shared D1 Tracks Lookup Route ---
-    if (path === "tracks/batch" || path === "tracks") {
-      if (!env.TRACKS_DB) {
-        return new Response(JSON.stringify({ tracks: {} }), {
-          status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-
-      let ids: string[] = [];
-      if (request.method === "POST") {
-        const body = (await request.json().catch(() => null)) as {
-          ids?: string[];
-        } | null;
-        if (Array.isArray(body?.ids)) ids = body.ids;
-      } else if (request.method === "GET") {
-        ids = (searchParams.get("ids") || "")
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-      } else {
+    // --- Durable Object Sync v2 Route (header-authenticated, single round-trip) ---
+    if (path === "v2/sync") {
+      if (request.method !== "POST") {
         return new Response(JSON.stringify({ error: "Method Not Allowed" }), {
           status: 405,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      if (!env.USER_SYNC_DO) {
+        return new Response(
+          JSON.stringify({ error: "USER_SYNC_DO binding not configured." }),
+          {
+            status: 503,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
+      }
 
-      const tracks = await getSharedTracks(env.TRACKS_DB, ids);
-      return jsonCachedResponse(
-        { tracks },
-        corsHeaders,
-        "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400",
-        request,
-        ctx,
-      );
+      const authHeader = request.headers.get("Authorization") || "";
+      const bearer = authHeader.toLowerCase().startsWith("bearer ")
+        ? authHeader.slice(7).trim()
+        : "";
+      const userHash = (
+        bearer ||
+        request.headers.get("x-ytify-token")?.trim() ||
+        ""
+      ).toLowerCase();
+
+      if (!/^[a-f0-9]{64}$/.test(userHash)) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const doId = env.USER_SYNC_DO.idFromName(userHash);
+      const stub = env.USER_SYNC_DO.get(doId);
+
+      try {
+        const doResponse = (await stub.fetch(request as any)) as any;
+        const responseHeaders = new Headers(doResponse.headers);
+        for (const [key, value] of Object.entries(corsHeaders)) {
+          responseHeaders.set(key, value);
+        }
+        responseHeaders.set("Cache-Control", "no-store");
+        return new Response(doResponse.body, {
+          status: doResponse.status,
+          headers: responseHeaders,
+        });
+      } catch (err: any) {
+        console.error("[userSync] v2 DO fetch failed:", err);
+        const errMsg = err?.message || "Sync service error";
+        const isQuota =
+          errMsg.toLowerCase().includes("quota") ||
+          errMsg.toLowerCase().includes("limit");
+        return new Response(
+          JSON.stringify({
+            error: isQuota
+              ? "Sync storage quota reached"
+              : "Sync service temporarily unavailable",
+            details: errMsg,
+          }),
+          {
+            status: isQuota ? 429 : 503,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
+      }
     }
 
-    // --- Durable Object Sync & Library Routes ---
+    // --- Legacy Durable Object Sync & Library Routes (backed by entries table) ---
     const syncMatch = path.match(
       /^(sync|library)\/([a-fA-F0-9]{64}|[a-zA-Z0-9_-]+)/,
     );
@@ -265,67 +268,16 @@ export default {
         );
       }
 
-      const routeKind = syncMatch[1];
-      const userHash = syncMatch[2];
+      const userHash = syncMatch[2].toLowerCase();
       const doId = env.USER_SYNC_DO.idFromName(userHash);
       const stub = env.USER_SYNC_DO.get(doId);
 
       try {
-        let forwardRequest: Request = request;
-        let confirmedTrackIds: string[] = [];
-
-        if (request.method === "PUT" && env.TRACKS_DB) {
-          const rawBody = await request.text();
-          const parsed = JSON.parse(rawBody || "{}") as Record<string, any>;
-          const trackMap =
-            routeKind === "sync"
-              ? parsed?.addedOrUpdatedTracks
-              : parsed?.tracks;
-          const trackList =
-            trackMap && typeof trackMap === "object"
-              ? Object.values(trackMap)
-              : [];
-
-          if (trackList.length > 0) {
-            confirmedTrackIds = await upsertSharedTracks(
-              env.TRACKS_DB,
-              trackList as any[],
-            );
-          }
-
-          const headers = new Headers(request.headers);
-          if (confirmedTrackIds.length > 0) {
-            headers.set("X-Shared-Tracks-Only", "1");
-          }
-          forwardRequest = new Request(request.url, {
-            method: request.method,
-            headers,
-            body: rawBody,
-          });
-        }
-
-        const doResponse = (await stub.fetch(forwardRequest as any)) as any;
+        const doResponse = (await stub.fetch(request as any)) as any;
         const responseHeaders = new Headers(doResponse.headers);
         for (const [key, value] of Object.entries(corsHeaders)) {
           responseHeaders.set(key, value);
         }
-
-        if (
-          request.method === "PUT" &&
-          routeKind === "sync" &&
-          doResponse.ok &&
-          confirmedTrackIds.length > 0
-        ) {
-          const bodyData = (await doResponse
-            .json()
-            .catch(() => ({}))) as Record<string, unknown>;
-          bodyData.confirmedTrackIds = confirmedTrackIds;
-          return new Response(JSON.stringify(bodyData), {
-            status: doResponse.status,
-            headers: responseHeaders,
-          });
-        }
-
         return new Response(doResponse.body, {
           status: doResponse.status,
           headers: responseHeaders,

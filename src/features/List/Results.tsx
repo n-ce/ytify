@@ -1,7 +1,7 @@
 import { Accessor, For, Show, lazy } from "solid-js";
 import { store, setStore, loadAll, t } from "@stores";
 import StreamItem from "@components/StreamItem";
-import { getCollection, metaUpdater, saveCollection } from "@modules/library";
+import { getCollection, recordCollectionReplace } from "@modules/library";
 
 const SortableList = lazy(() => import("@modules/sortable"));
 
@@ -30,8 +30,7 @@ export default function Results(_: {
       const newIds = newList.map((i) => i.id);
       const remainingIds = fullCollection.slice(newList.length);
 
-      saveCollection(collectionId, [...newIds, ...remainingIds]);
-      metaUpdater(collectionId);
+      recordCollectionReplace(collectionId, [...newIds, ...remainingIds]);
     }
   };
 

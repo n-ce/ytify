@@ -25,7 +25,7 @@ export default function HeaderActions() {
             }
             onClick={() => {
               import("@modules/cloudSync").then(({ runSync }) => {
-                runSync(store.config.dbsync);
+                runSync(store.config.dbsync, { force: true });
               });
             }}
           ></i>

@@ -74,7 +74,7 @@ export async function initTrackStore(): Promise<void> {
           if (id && track) {
             const normalized: TrackItem = { ...track, id };
             memoryTracks.set(id, normalized);
-            await store.put(normalized);
+            void store.put(normalized);
           }
         }
         await tx.done;
@@ -99,6 +99,11 @@ export async function initTrackStore(): Promise<void> {
   })();
 
   return initPromise;
+}
+
+/** Whether initial IndexedDB hydration (or fallback) has finished. */
+export function isTrackStoreInitialized(): boolean {
+  return initialized;
 }
 
 /** Synchronously reads a single track from the in-memory cache. */
@@ -153,7 +158,7 @@ export async function putTracks(tracks: TrackItem[]): Promise<void> {
     const tx = db.transaction(TRACKS_STORE, "readwrite");
     const store = tx.objectStore(TRACKS_STORE);
     for (const entry of entries) {
-      await store.put(entry);
+      void store.put(entry);
     }
     await tx.done;
   } catch (err) {
@@ -176,7 +181,7 @@ export async function deleteTracks(ids: string[]): Promise<void> {
     const tx = db.transaction(TRACKS_STORE, "readwrite");
     const store = tx.objectStore(TRACKS_STORE);
     for (const id of ids) {
-      await store.delete(id);
+      void store.delete(id);
     }
     await tx.done;
   } catch (err) {
@@ -202,9 +207,9 @@ export async function replaceAllTracks(tracks: Collection): Promise<void> {
   try {
     const tx = db.transaction(TRACKS_STORE, "readwrite");
     const store = tx.objectStore(TRACKS_STORE);
-    await store.clear();
+    void store.clear();
     for (const entry of entries) {
-      await store.put(entry);
+      void store.put(entry);
     }
     await tx.done;
   } catch (err) {

@@ -1,122 +1,464 @@
 import { store, setStore, t } from "@stores";
 import {
   CACHED_COLLECTION,
+  getCollection,
+  getCollectionsKeys,
+  getLibraryAlbums,
+  getLists,
+  getReferencedTrackIds,
   getTracksMap,
-  getMeta,
-  metaUpdater,
   rehydrateStores,
 } from "@modules/library";
-import { getCachedTrackIdsSync } from "@modules/audioCache";
-import {
-  getAllTracks,
-  hasTrack,
-  putTracks,
-  replaceAllTracks,
-} from "@modules/trackStore";
-import {
-  lsGet,
-  lsGetJSON,
-  lsKeys,
-  lsRemove,
-  lsSet,
-  lsSetJSON,
-  unique,
-} from "@utils";
+import { deleteTracks, getAllTracks, putTracks } from "@modules/trackStore";
+import { lsGet, lsGetJSON, lsRemove, lsSet, lsSetJSON, unique } from "@utils";
 
-/**
- * The cached collection indexes audio held in this device's OPFS, so it must
- * never be pushed to or overwritten from another device.
- */
-const isDeviceLocalKey = (storageKey: string) =>
-  storageKey === `library_${CACHED_COLLECTION}`;
+// --- Protocol Types (matches src/backend/UserSyncDO.ts) ---
 
-// --- Type Definitions ---
+export type ListKey = "channels" | "playlists" | "albums";
 
-type CollectionData = string[] | Channel[] | Playlist[] | Album[];
-type SyncItem = { id: string };
+export type CollectionOp =
+  | { kind: "patch"; upsert?: string[]; remove?: string[]; prepend?: boolean }
+  | { kind: "replace"; ids: string[] }
+  | { kind: "delete" };
 
-interface LibrarySnapshot {
-  meta: Meta;
-  tracks: Collection;
-  trackIds?: string[];
-  deletedCollections?: Record<string, number>;
-  deletedTracks?: Record<string, number>;
-  [key: string]:
-    | Collection
-    | Meta
-    | CollectionData
-    | Record<string, number>
-    | number
-    | string
-    | undefined;
+export interface SyncListItem {
+  id: string;
+  name: string;
+  img: string;
+  author?: string;
+  year?: string;
+  type?: string;
 }
 
-interface DeltaPayload {
-  meta: Partial<Meta>;
-  addedOrUpdatedTracks: Collection;
-  addedTrackIds?: string[];
-  deletedTrackIds: string[];
-  updatedCollections: Record<string, CollectionData>;
-  deletedCollectionNames: string[];
-  trackIds?: string[];
+export interface ListOp {
+  upsert?: SyncListItem[];
+  removeIds?: string[];
+  replace?: SyncListItem[];
 }
 
-// --- Confirmed Shared-Track Tracking (prevents re-uploading known metadata) ---
-
-const CONFIRMED_KEY = "dbsync_confirmed_tracks";
-
-function getConfirmedTrackIds(): Set<string> {
-  return new Set(lsGetJSON<string[]>(CONFIRMED_KEY, []));
+export interface SyncOps {
+  collections?: Record<string, CollectionOp>;
+  lists?: Partial<Record<ListKey, ListOp>>;
+  tracks?: Record<string, TrackItem>;
 }
 
-function markTracksConfirmed(ids: string[]): void {
-  if (ids.length === 0) return;
-  const confirmed = getConfirmedTrackIds();
-  let changed = false;
-  for (const id of ids) {
-    if (id && !confirmed.has(id)) {
-      confirmed.add(id);
-      changed = true;
+interface SyncResponse {
+  rev: number;
+  changed: boolean;
+  empty?: boolean;
+  reset?: boolean;
+  collections?: Record<string, string[]>;
+  lists?: Partial<Record<ListKey, SyncListItem[]>>;
+  tracks?: Record<string, TrackItem>;
+  deletedCollections?: string[];
+}
+
+// --- Storage Keys & Scheduling Constants ---
+
+const ACCOUNT_KEY = "dbsync_account";
+const REV_KEY = "dbsync_rev";
+const LAST_SYNC_KEY = "dbsync_last_sync";
+const COOLDOWN_KEY = "dbsync_cooldown_until";
+const OPS_KEY = "dbsync_ops";
+
+const LEGACY_KEYS = [
+  "dbsync_dirty_tracks",
+  "dbsync_dirty_collections",
+  "dbsync_confirmed_tracks",
+];
+
+const LIST_KEYS: readonly ListKey[] = ["channels", "playlists", "albums"];
+const PREPEND_COLLECTIONS = new Set(["history", "favorites", "liked"]);
+const MAX_HISTORY_SIZE = 1000;
+const PASSIVE_COOLDOWN_MS = 10 * 60 * 1000;
+const DIRTY_VISIBLE_COOLDOWN_MS = 30 * 1000;
+const SYNC_DEBOUNCE_MS = 45 * 1000;
+const HISTORY_DEBOUNCE_MS = 3 * 60 * 1000;
+const MAX_WAIT_MS = 3 * 60 * 1000;
+const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+const KEEPALIVE_MAX_BYTES = 60_000;
+const MAX_RETRIES = 3;
+
+const sanitizeTrack = (track: TrackItem): TrackItem => {
+  const clean: TrackItem = {
+    id: track.id,
+    title: track.title,
+    duration: track.duration || "",
+    author: track.author || "",
+    authorId: track.authorId || "",
+  };
+  if (typeof track.modified === "number" && Number.isFinite(track.modified)) {
+    clean.modified = track.modified;
+  }
+  if (track.img) clean.img = track.img;
+  if (track.albumId) clean.albumId = track.albumId;
+  if (track.albumTitle) clean.albumTitle = track.albumTitle;
+  return clean;
+};
+
+const getRev = () => Math.max(0, Number(lsGet(REV_KEY)) || 0);
+const setRev = (rev: number) => lsSet(REV_KEY, String(Math.max(0, rev)));
+
+const getLastSyncTime = () => Math.max(0, Number(lsGet(LAST_SYNC_KEY)) || 0);
+const setLastSyncTime = (ts: number) => lsSet(LAST_SYNC_KEY, String(ts));
+
+const getCooldownUntil = () => Math.max(0, Number(lsGet(COOLDOWN_KEY)) || 0);
+const setCooldownUntil = (ts: number) => {
+  if (ts > 0) lsSet(COOLDOWN_KEY, String(ts));
+  else lsRemove(COOLDOWN_KEY);
+};
+
+const isDeviceLocal = (name: string) => name === CACHED_COLLECTION;
+
+// --- Pending Ops Persistence & Coalescing ---
+
+function loadOps(): SyncOps {
+  const raw = lsGetJSON<SyncOps | null>(OPS_KEY, null);
+  return raw && typeof raw === "object" ? raw : {};
+}
+
+function saveOps(ops: SyncOps): void {
+  if (hasOps(ops)) lsSetJSON(OPS_KEY, ops);
+  else lsRemove(OPS_KEY);
+}
+
+export function hasOps(ops: SyncOps = loadOps()): boolean {
+  if (ops.collections && Object.keys(ops.collections).length > 0) return true;
+  if (ops.tracks && Object.keys(ops.tracks).length > 0) return true;
+  if (ops.lists) {
+    for (const k of LIST_KEYS) {
+      const op = ops.lists[k];
+      if (
+        op &&
+        (Array.isArray(op.replace) ||
+          (op.upsert && op.upsert.length > 0) ||
+          (op.removeIds && op.removeIds.length > 0))
+      ) {
+        return true;
+      }
     }
   }
-  if (changed) lsSetJSON(CONFIRMED_KEY, Array.from(confirmed));
+  return false;
 }
 
-async function hydrateMissingTracks(ids: string[]): Promise<void> {
-  const missing = unique(ids.filter((id) => Boolean(id) && !hasTrack(id)));
-  if (missing.length === 0) return;
+function isHistoryOnlyOps(ops: SyncOps): boolean {
+  if (ops.lists) {
+    for (const k of LIST_KEYS) {
+      if (ops.lists[k]) return false;
+    }
+  }
+  const colNames = ops.collections ? Object.keys(ops.collections) : [];
+  if (colNames.length === 0) return false;
+  if (colNames.some((n) => n !== "history")) return false;
+  if (ops.tracks) {
+    const historyOp = ops.collections?.history;
+    const historyIds = new Set(
+      historyOp?.kind === "patch"
+        ? historyOp.upsert || []
+        : historyOp?.kind === "replace"
+          ? historyOp.ids
+          : [],
+    );
+    for (const id of Object.keys(ops.tracks)) {
+      if (!historyIds.has(id)) return false;
+    }
+  }
+  return true;
+}
 
-  const BATCH_SIZE = 100;
-  const fetched: TrackItem[] = [];
-  const confirmed: string[] = [];
+function mergeCollectionOp(
+  prev: CollectionOp | undefined,
+  next: CollectionOp,
+  name: string,
+): CollectionOp {
+  const limit = name === "history" ? MAX_HISTORY_SIZE : undefined;
 
-  for (let i = 0; i < missing.length; i += BATCH_SIZE) {
-    const chunk = missing.slice(i, i + BATCH_SIZE);
-    try {
-      const res = await fetch(`${store.api}/tracks/batch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: chunk }),
-      });
-      if (!res.ok) continue;
-      const data = (await res.json()) as { tracks?: Collection };
-      const map = data?.tracks || {};
-      for (const [id, track] of Object.entries(map)) {
-        if (track?.id && track.title) {
-          fetched.push({ ...track, id });
-          confirmed.push(id);
+  if (next.kind === "delete" || next.kind === "replace") {
+    return next.kind === "replace"
+      ? {
+          kind: "replace",
+          ids: limit ? next.ids.slice(0, limit) : [...next.ids],
+        }
+      : { kind: "delete" };
+  }
+
+  if (prev?.kind === "replace") {
+    const removeSet = new Set(next.remove || []);
+    const upsertIds = unique(next.upsert || []);
+    const upsertSet = new Set(upsertIds);
+    const base = prev.ids.filter(
+      (id) => !removeSet.has(id) && !upsertSet.has(id),
+    );
+    const prepend = next.prepend ?? PREPEND_COLLECTIONS.has(name);
+    const combined = prepend
+      ? [...upsertIds, ...base]
+      : [...base, ...upsertIds];
+    return {
+      kind: "replace",
+      ids: limit ? combined.slice(0, limit) : combined,
+    };
+  }
+
+  if (prev?.kind === "delete") {
+    const ids = unique(next.upsert || []);
+    return { kind: "replace", ids: limit ? ids.slice(0, limit) : ids };
+  }
+
+  const upsertSet = new Set(prev?.upsert || []);
+  const removeSet = new Set(prev?.remove || []);
+  for (const id of next.remove || []) {
+    if (!id) continue;
+    upsertSet.delete(id);
+    removeSet.add(id);
+  }
+  for (const id of next.upsert || []) {
+    if (!id) continue;
+    removeSet.delete(id);
+    // Keep newest order for prepended collections
+    upsertSet.delete(id);
+    if (next.prepend ?? PREPEND_COLLECTIONS.has(name)) {
+      const reordered = [id, ...upsertSet];
+      upsertSet.clear();
+      for (const r of reordered) upsertSet.add(r);
+    } else {
+      upsertSet.add(id);
+    }
+  }
+  const merged: CollectionOp = {
+    kind: "patch",
+    prepend: next.prepend ?? prev?.prepend ?? PREPEND_COLLECTIONS.has(name),
+  };
+  if (upsertSet.size > 0) merged.upsert = Array.from(upsertSet);
+  if (removeSet.size > 0) merged.remove = Array.from(removeSet);
+  return merged;
+}
+
+function mergeListOp(prev: ListOp | undefined, next: ListOp): ListOp {
+  if (Array.isArray(next.replace)) {
+    return { replace: [...next.replace] };
+  }
+  if (prev && Array.isArray(prev.replace)) {
+    const removeSet = new Set(next.removeIds || []);
+    const map = new Map<string, SyncListItem>();
+    for (const item of prev.replace) {
+      if (item?.id && !removeSet.has(item.id)) map.set(item.id, item);
+    }
+    for (const item of next.upsert || []) {
+      if (item?.id) map.set(item.id, item);
+    }
+    return { replace: Array.from(map.values()) };
+  }
+
+  const removeSet = new Set(prev?.removeIds || []);
+  const upsertMap = new Map<string, SyncListItem>();
+  for (const item of prev?.upsert || []) {
+    if (item?.id) upsertMap.set(item.id, item);
+  }
+  for (const id of next.removeIds || []) {
+    upsertMap.delete(id);
+    removeSet.add(id);
+  }
+  for (const item of next.upsert || []) {
+    if (!item?.id) continue;
+    removeSet.delete(item.id);
+    upsertMap.set(item.id, item);
+  }
+  const merged: ListOp = {};
+  if (upsertMap.size > 0) merged.upsert = Array.from(upsertMap.values());
+  if (removeSet.size > 0) merged.removeIds = Array.from(removeSet);
+  return merged;
+}
+
+function subtractAckedOps(sent: SyncOps): void {
+  const cur = loadOps();
+  if (sent.collections && cur.collections) {
+    for (const [name, sentOp] of Object.entries(sent.collections)) {
+      const curOp = cur.collections[name];
+      if (!curOp) continue;
+      if (sentOp.kind === "delete" && curOp.kind === "delete") {
+        delete cur.collections[name];
+      } else if (
+        sentOp.kind === "replace" &&
+        curOp.kind === "replace" &&
+        JSON.stringify(sentOp.ids) === JSON.stringify(curOp.ids)
+      ) {
+        delete cur.collections[name];
+      } else if (sentOp.kind === "patch" && curOp.kind === "patch") {
+        const sentUp = new Set(sentOp.upsert || []);
+        const sentRm = new Set(sentOp.remove || []);
+        const remUp = (curOp.upsert || []).filter((id) => !sentUp.has(id));
+        const remRm = (curOp.remove || []).filter((id) => !sentRm.has(id));
+        if (remUp.length === 0 && remRm.length === 0) {
+          delete cur.collections[name];
+        } else {
+          cur.collections[name] = {
+            kind: "patch",
+            prepend: curOp.prepend,
+            ...(remUp.length ? { upsert: remUp } : {}),
+            ...(remRm.length ? { remove: remRm } : {}),
+          };
         }
       }
-    } catch (err) {
-      console.warn("[cloudSync] Failed to hydrate missing tracks:", err);
+    }
+    if (Object.keys(cur.collections).length === 0) delete cur.collections;
+  }
+
+  if (sent.lists && cur.lists) {
+    for (const k of LIST_KEYS) {
+      const sentOp = sent.lists[k];
+      const curOp = cur.lists[k];
+      if (!sentOp || !curOp) continue;
+      if (
+        Array.isArray(sentOp.replace) &&
+        Array.isArray(curOp.replace) &&
+        JSON.stringify(sentOp.replace) === JSON.stringify(curOp.replace)
+      ) {
+        delete cur.lists[k];
+      } else if (
+        !Array.isArray(sentOp.replace) &&
+        !Array.isArray(curOp.replace)
+      ) {
+        const sentUp = new Map(
+          (sentOp.upsert || []).map((i) => [i.id, JSON.stringify(i)]),
+        );
+        const sentRm = new Set(sentOp.removeIds || []);
+        const remUp = (curOp.upsert || []).filter(
+          (i) => sentUp.get(i.id) !== JSON.stringify(i),
+        );
+        const remRm = (curOp.removeIds || []).filter((id) => !sentRm.has(id));
+        if (remUp.length === 0 && remRm.length === 0) {
+          delete cur.lists[k];
+        } else {
+          cur.lists[k] = {
+            ...(remUp.length ? { upsert: remUp } : {}),
+            ...(remRm.length ? { removeIds: remRm } : {}),
+          };
+        }
+      }
+    }
+    if (Object.keys(cur.lists).length === 0) delete cur.lists;
+  }
+
+  if (sent.tracks && cur.tracks) {
+    for (const [id, sentTrack] of Object.entries(sent.tracks)) {
+      const curTrack = cur.tracks[id];
+      if (curTrack && JSON.stringify(curTrack) === JSON.stringify(sentTrack)) {
+        delete cur.tracks[id];
+      }
+    }
+    if (Object.keys(cur.tracks).length === 0) delete cur.tracks;
+  }
+
+  saveOps(cur);
+}
+
+/** Records a collection mutation (add/remove/replace/delete/rename). */
+export function recordCollectionOp(
+  name: string,
+  op: CollectionOp,
+  tracks?: TrackItem[],
+): void {
+  if (!name || isDeviceLocal(name) || !store.config.dbsync) return;
+  const ops = loadOps();
+  ops.collections ||= {};
+  ops.collections[name] = mergeCollectionOp(ops.collections[name], op, name);
+
+  if (tracks?.length) {
+    ops.tracks ||= {};
+    for (const track of tracks) {
+      if (track?.id && track.title) {
+        ops.tracks[track.id] = sanitizeTrack(track);
+      }
     }
   }
 
-  if (fetched.length > 0) await putTracks(fetched);
-  if (confirmed.length > 0) markTracksConfirmed(confirmed);
+  saveOps(ops);
+  scheduleSync();
 }
 
-// --- List & Track Merging Helpers ---
+/** Records a collection rename as atomic delete(old) + replace(new). */
+export function recordCollectionRename(
+  oldName: string,
+  newName: string,
+  ids: string[],
+): void {
+  if (!store.config.dbsync) return;
+  const ops = loadOps();
+  ops.collections ||= {};
+  if (oldName && !isDeviceLocal(oldName)) {
+    ops.collections[oldName] = { kind: "delete" };
+  }
+  if (newName && !isDeviceLocal(newName)) {
+    ops.collections[newName] = { kind: "replace", ids: [...ids] };
+  }
+  saveOps(ops);
+  scheduleSync();
+}
+
+/** Records a list mutation (`channels`, `playlists`, or `albums`). */
+export function recordListOp(key: ListKey, op: ListOp): void {
+  if (!store.config.dbsync) return;
+  const ops = loadOps();
+  ops.lists ||= {};
+  ops.lists[key] = mergeListOp(ops.lists[key], op);
+  saveOps(ops);
+  scheduleSync();
+}
+
+/** Records metadata repairs/updates for existing tracks. */
+export function recordTrackUpdates(tracks: TrackItem[]): void {
+  if (!store.config.dbsync || !tracks.length) return;
+  const ops = loadOps();
+  ops.tracks ||= {};
+  for (const track of tracks) {
+    if (track?.id && track.title) {
+      ops.tracks[track.id] = sanitizeTrack(track);
+    }
+  }
+  saveOps(ops);
+  scheduleSync();
+}
+
+// --- Full Library Snapshot Builder (Initial Sync Only) ---
+
+function buildFullLocalOps(): SyncOps {
+  const collections: Record<string, CollectionOp> = {};
+  const referenced = new Set<string>();
+
+  for (const name of getCollectionsKeys()) {
+    if (isDeviceLocal(name)) continue;
+    const ids = getCollection(name);
+    collections[name] = {
+      kind: "replace",
+      ids: name === "history" ? ids.slice(0, MAX_HISTORY_SIZE) : ids,
+    };
+    for (const id of ids) referenced.add(id);
+  }
+
+  const lists: Partial<Record<ListKey, ListOp>> = {};
+  const channels = getLists("channels");
+  const playlists = getLists("playlists");
+  const albums = getLibraryAlbums();
+  if (channels.length) lists.channels = { replace: channels };
+  if (playlists.length) lists.playlists = { replace: playlists };
+  if (albums.length) lists.albums = { replace: albums };
+
+  // Strictly upload only tracks referenced by synced collections (excludes cached-only tracks per REQ-CS-011).
+  const allTracks = getAllTracks();
+  const tracks: Record<string, TrackItem> = {};
+  for (const id of referenced) {
+    const tItem = allTracks[id];
+    if (tItem?.title) tracks[id] = sanitizeTrack(tItem);
+  }
+
+  return {
+    ...(Object.keys(collections).length ? { collections } : {}),
+    ...(Object.keys(lists).length ? { lists } : {}),
+    ...(Object.keys(tracks).length ? { tracks } : {}),
+  };
+}
+
+// --- Merging Server Updates into Local State ---
 
 function mergeItemList<T extends { id: string }>(local: T[], server: T[]): T[] {
   const map = new Map<string, T>();
@@ -125,317 +467,364 @@ function mergeItemList<T extends { id: string }>(local: T[], server: T[]): T[] {
   }
   for (const item of local) {
     if (item?.id) {
-      const existing = map.get(item.id);
-      map.set(item.id, existing ? { ...existing, ...item } : item);
+      const prev = map.get(item.id);
+      map.set(item.id, prev ? { ...prev, ...item } : item);
     }
   }
   return Array.from(map.values());
 }
 
-function mergeTrackIds(
-  local: string[],
-  server: string[],
-  prepend: boolean,
-): string[] {
-  const ordered = prepend ? [...local, ...server] : [...server, ...local];
-  return unique(ordered.filter(Boolean));
-}
+async function applyServerUpdates(
+  data: SyncResponse,
+  isInitialUnion: boolean,
+): Promise<SyncOps | null> {
+  const followUp: SyncOps = {};
+  const localTracks = getTracksMap();
+  const tracksToPut: TrackItem[] = [];
 
-// --- Full Sync ---
-
-export async function pullFullLibrary(userId: string): Promise<void> {
-  const response = await fetch(`${store.api}/library/${userId}`);
-  if (!response.ok) {
-    throw new Error(`Failed to pull library: ${response.statusText}`);
-  }
-  const snapshot = (await response.json()) as LibrarySnapshot;
-
-  for (const key of lsKeys("library_")) {
-    if (!isDeviceLocalKey(key) && key !== "library_tracks") lsRemove(key);
-  }
-
-  for (const key in snapshot) {
-    if (
-      key === "deletedCollections" ||
-      key === "deletedTracks" ||
-      key === "tracks" ||
-      key === "trackIds"
-    )
-      continue;
-    if (isDeviceLocalKey(`library_${key}`)) continue;
-    const value = snapshot[key];
-    if (value !== undefined) {
-      const storageKey = key.startsWith("library_") ? key : `library_${key}`;
-      lsSetJSON(storageKey, value);
-    }
-  }
-
-  const incomingTracks: Collection = {};
-  const remoteTrackMap = snapshot.tracks || {};
-  for (const [id, track] of Object.entries(remoteTrackMap)) {
-    if (track?.title) incomingTracks[id] = { ...track, id };
-  }
-
-  // Preserve metadata for locally OPFS-cached audio so it is never stranded.
-  const localTracks = getAllTracks();
-  for (const id of getCachedTrackIdsSync()) {
-    if (!incomingTracks[id] && localTracks[id]) {
-      incomingTracks[id] = localTracks[id];
-    }
-  }
-
-  await replaceAllTracks(incomingTracks);
-  markTracksConfirmed(
-    Object.keys(incomingTracks).filter((id) =>
-      Boolean(remoteTrackMap[id]?.title),
-    ),
-  );
-
-  const allRemoteIds = unique([
-    ...(snapshot.trackIds || []),
-    ...Object.keys(remoteTrackMap),
-  ]);
-  await hydrateMissingTracks(allRemoteIds);
-}
-
-export async function pushFullLibrary(userId: string): Promise<void> {
-  const snapshot: Partial<LibrarySnapshot> = {};
-  const now = Date.now();
-
-  for (const key of lsKeys("library_")) {
-    if (isDeviceLocalKey(key) || key === "library_tracks") continue;
-    try {
-      const val = lsGet(key);
-      if (val) {
-        const parsed = JSON.parse(val);
-        const snapKey = key.slice(8);
-        (snapshot as Record<string, unknown>)[snapKey] = parsed;
-      }
-    } catch (e) {
-      console.warn(`Failed to parse ${key} during sync push`, e);
-    }
-  }
-
-  snapshot.tracks = getAllTracks();
-
-  if (!snapshot.meta) {
-    snapshot.meta = getMeta();
-  }
-
-  // Ensure meta tracks and track modified timestamps are populated
-  if (snapshot.tracks && Object.keys(snapshot.tracks).length > 0) {
-    snapshot.meta.tracks = Math.max(snapshot.meta.tracks || 0, now);
-    for (const id in snapshot.tracks) {
-      if (!snapshot.tracks[id].modified) {
-        snapshot.tracks[id].modified = now;
+  if (data.tracks) {
+    for (const [id, track] of Object.entries(data.tracks)) {
+      if (track?.title) {
+        const clean = sanitizeTrack({ ...track, id });
+        const local = localTracks[id];
+        // Preserve device-local play frequency stats across remote metadata updates.
+        if (local?.playCount) clean.playCount = local.playCount;
+        if (local?.lastPlayed) clean.lastPlayed = local.lastPlayed;
+        tracksToPut.push(clean);
       }
     }
-    await replaceAllTracks(snapshot.tracks);
   }
-  for (const key in snapshot) {
-    if (
-      !["meta", "tracks", "deletedCollections", "deletedTracks"].includes(key)
-    ) {
-      snapshot.meta[key] = Math.max(snapshot.meta[key] || 0, now);
+  if (tracksToPut.length > 0) {
+    await putTracks(tracksToPut);
+  }
+
+  // Collections
+  if (data.collections) {
+    for (const [name, remoteIds] of Object.entries(data.collections)) {
+      if (!name || isDeviceLocal(name) || !Array.isArray(remoteIds)) continue;
+      if (isInitialUnion) {
+        const localIds = getCollection(name);
+        if (localIds.length > 0) {
+          const isPrepend = PREPEND_COLLECTIONS.has(name);
+          const mergedRaw = isPrepend
+            ? unique([...localIds, ...remoteIds])
+            : unique([...remoteIds, ...localIds]);
+          const merged =
+            name === "history"
+              ? mergedRaw.slice(0, MAX_HISTORY_SIZE)
+              : mergedRaw;
+          lsSetJSON(`library_${name}`, merged);
+
+          const remoteSet = new Set(remoteIds);
+          const localExtras = localIds.filter((id) => !remoteSet.has(id));
+          if (localExtras.length > 0) {
+            (followUp.collections ||= {})[name] = {
+              kind: "patch",
+              upsert: localExtras,
+              prepend: isPrepend,
+            };
+            for (const id of localExtras) {
+              if (localTracks[id]?.title) {
+                (followUp.tracks ||= {})[id] = sanitizeTrack(localTracks[id]);
+              }
+            }
+          }
+          continue;
+        }
+      }
+      lsSetJSON(`library_${name}`, remoteIds);
     }
   }
-  lsSetJSON("library_meta", snapshot.meta);
 
-  const response = await fetch(`${store.api}/library/${userId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(snapshot),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to push library: ${response.statusText}`);
+  // On initial union, also push any local-only collections absent from server.
+  if (isInitialUnion) {
+    const remoteCollections = data.collections || {};
+    for (const name of getCollectionsKeys()) {
+      if (isDeviceLocal(name) || name in remoteCollections) continue;
+      const localIds = getCollection(name);
+      if (localIds.length === 0) continue;
+      (followUp.collections ||= {})[name] = {
+        kind: "replace",
+        ids:
+          name === "history" ? localIds.slice(0, MAX_HISTORY_SIZE) : localIds,
+      };
+      for (const id of localIds) {
+        if (localTracks[id]?.title) {
+          (followUp.tracks ||= {})[id] = sanitizeTrack(localTracks[id]);
+        }
+      }
+    }
   }
 
-  if (snapshot.tracks) {
-    markTracksConfirmed(Object.keys(snapshot.tracks));
+  // Lists (channels, playlists, albums)
+  if (data.lists) {
+    for (const listKey of LIST_KEYS) {
+      const remoteItems = data.lists[listKey];
+      if (!Array.isArray(remoteItems)) continue;
+      if (isInitialUnion) {
+        const localItems =
+          listKey === "albums" ? getLibraryAlbums() : getLists(listKey);
+        if (localItems.length > 0) {
+          const merged = mergeItemList<SyncListItem>(
+            localItems as SyncListItem[],
+            remoteItems,
+          );
+          lsSetJSON(`library_${listKey}`, merged);
+          const remoteSet = new Set(remoteItems.map((i) => i.id));
+          const extras = (localItems as SyncListItem[]).filter(
+            (i) => i?.id && !remoteSet.has(i.id),
+          );
+          if (extras.length > 0) {
+            (followUp.lists ||= {})[listKey] = { upsert: extras };
+          }
+          continue;
+        }
+      }
+      lsSetJSON(`library_${listKey}`, remoteItems);
+    }
   }
+
+  // Deleted collections (never touches `library_cached`)
+  if (data.deletedCollections?.length && !isInitialUnion) {
+    for (const name of data.deletedCollections) {
+      if (!name || isDeviceLocal(name)) continue;
+      lsRemove(`library_${name}`);
+    }
+  }
+
+  // Local orphan GC — exempts every track in `library_cached` (REQ-CS-011).
+  if (data.collections || data.deletedCollections?.length) {
+    const referenced = getReferencedTrackIds();
+    const toDelete: string[] = [];
+    const currentTracks = getAllTracks();
+    for (const id of Object.keys(currentTracks)) {
+      if (!referenced.has(id)) toDelete.push(id);
+    }
+    if (toDelete.length > 0) await deleteTracks(toDelete);
+  }
+
+  return hasOps(followUp) ? followUp : null;
 }
 
-// --- Delta Sync & Coordinator ---
+// --- Network Request & Scheduling State Machine ---
 
-let lastSyncTime = 0;
 let isSyncing = false;
 let syncQueued = false;
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+let firstDirtyAt = 0;
+
+function clearPendingTimer(): void {
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+}
+
+async function postSync(
+  userId: string,
+  sinceRev: number,
+  ops?: SyncOps,
+  keepalive = false,
+): Promise<Response> {
+  const body = JSON.stringify(ops ? { sinceRev, ops } : { sinceRev });
+  const init: RequestInit = {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${userId}`,
+    },
+    body,
+  };
+  if (keepalive && body.length <= KEEPALIVE_MAX_BYTES) {
+    init.keepalive = true;
+  }
+  return fetch(`${store.api}/v2/sync`, init);
+}
+
+async function fetchSyncWithRetry(
+  userId: string,
+  sinceRev: number,
+  ops: SyncOps | undefined,
+  keepalive = false,
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await postSync(userId, sinceRev, ops, keepalive);
+    if (
+      res.status !== 429 &&
+      [502, 503, 504].includes(res.status) &&
+      attempt < MAX_RETRIES
+    ) {
+      const base = 2000 * Math.pow(2, attempt);
+      const jitter = Math.floor(Math.random() * 500);
+      await new Promise((r) => setTimeout(r, base + jitter));
+      continue;
+    }
+    return res;
+  }
+}
 
 export async function runSync(
   userId: string,
-  retryCount = 0,
+  opts?: { force?: boolean; keepalive?: boolean },
 ): Promise<{ success: boolean; message: string }> {
-  if (isSyncing && retryCount === 0) {
+  const force = Boolean(opts?.force);
+  const now = Date.now();
+
+  if (!force && getCooldownUntil() > now) {
+    return {
+      success: false,
+      message: `${t("sync_failed")} 429 quota cooldown`,
+    };
+  }
+
+  if (isSyncing) {
     syncQueued = true;
     return { success: true, message: "sync_queued" };
   }
-  isSyncing = true;
 
-  const MAX_RETRIES = 3;
-  if (retryCount === 0)
-    setStore((s) => {
-      s.syncState = "syncing";
-    });
+  clearPendingTimer();
+  isSyncing = true;
+  firstDirtyAt = 0;
+  setStore((s) => {
+    s.syncState = "syncing";
+  });
 
   try {
-    const isInitialSync = lsGet("dbsync_account") !== userId;
-    const initialLocalMeta = isInitialSync
-      ? { version: 5, tracks: 0 }
-      : getMeta();
+    const isAccountSwitchOrUpgrade =
+      lsGet(ACCOUNT_KEY) !== userId || getRev() === 0;
+    const sinceRev = isAccountSwitchOrUpgrade ? 0 : getRev();
+    const sentOps = isAccountSwitchOrUpgrade ? undefined : loadOps();
+    const sendingOps = sentOps && hasOps(sentOps) ? sentOps : undefined;
 
-    const pullResponse = await fetch(`${store.api}/sync/${userId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ meta: initialLocalMeta }),
-    });
+    const res = await fetchSyncWithRetry(
+      userId,
+      sinceRev,
+      sendingOps,
+      opts?.keepalive,
+    );
 
-    if (
-      [429, 502, 503, 504].includes(pullResponse.status) &&
-      retryCount < MAX_RETRIES
-    ) {
-      await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, retryCount)));
-      return runSync(userId, retryCount + 1);
+    if (res.status === 429) {
+      setCooldownUntil(Date.now() + QUOTA_COOLDOWN_MS);
+      setStore((s) => {
+        s.syncState = "error";
+      });
+      return { success: false, message: `${t("sync_failed")} HTTP 429 quota` };
     }
 
-    if (pullResponse.status === 404) {
-      await pushFullLibrary(userId);
-      lsSet("dbsync_account", userId);
-      lsRemove("dbsync_dirty_tracks");
-      lsRemove("dbsync_dirty_collections");
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    }
+
+    setCooldownUntil(0);
+    const data = (await res.json()) as SyncResponse;
+    let pushedChanges = Boolean(sendingOps);
+
+    if (sendingOps) {
+      subtractAckedOps(sendingOps);
+    }
+
+    if (data.empty && isAccountSwitchOrUpgrade) {
+      // Server DO has no data yet — push full local library once.
+      const initialOps = buildFullLocalOps();
+      if (hasOps(initialOps)) {
+        const pushRes = await fetchSyncWithRetry(
+          userId,
+          0,
+          initialOps,
+          opts?.keepalive,
+        );
+        if (pushRes.status === 429) {
+          setCooldownUntil(Date.now() + QUOTA_COOLDOWN_MS);
+          setStore((s) => {
+            s.syncState = "error";
+          });
+          return {
+            success: false,
+            message: `${t("sync_failed")} HTTP 429 quota`,
+          };
+        }
+        if (!pushRes.ok) {
+          throw new Error(`Initial push failed: HTTP ${pushRes.status}`);
+        }
+        const pushData = (await pushRes.json()) as SyncResponse;
+        setRev(pushData.rev);
+        pushedChanges = true;
+      } else {
+        setRev(0);
+      }
+      lsSet(ACCOUNT_KEY, userId);
+      LEGACY_KEYS.forEach(lsRemove);
+      setLastSyncTime(Date.now());
       setStore((s) => {
         s.syncState = "synced";
       });
-      lastSyncTime = Date.now();
       return { success: true, message: t("sync_initial_complete") };
     }
 
-    if (!pullResponse.ok) {
-      throw new Error(`Failed to initiate sync: ${pullResponse.statusText}`);
-    }
-
-    const pullResult = (await pullResponse.json()) as {
-      serverMeta: Meta;
-      delta: DeltaPayload | null;
-      fullSyncRequired: boolean;
-      isFullTrackSync: boolean;
-    };
-    const remoteMeta = pullResult.serverMeta;
-
-    if (pullResult.delta) {
-      await applyDelta(
-        pullResult.delta,
-        pullResult.isFullTrackSync || isInitialSync,
-        isInitialSync,
+    if (data.changed) {
+      const followUp = await applyServerUpdates(
+        data,
+        isAccountSwitchOrUpgrade || Boolean(data.reset),
       );
       rehydrateStores();
-    } else if (pullResult.fullSyncRequired) {
-      await pullFullLibrary(userId);
-      rehydrateStores();
-    }
 
-    lsSet("dbsync_account", userId);
-
-    // Re-read current state after applyDelta
-    const currentDirtyTracks = getDirtyTracks();
-    const currentDirtyCollections = getDirtyCollections();
-    const postSyncMeta = getMeta();
-    const currentTracks = getTracksMap();
-
-    const deltaPayload: DeltaPayload = {
-      meta: {},
-      addedOrUpdatedTracks: {},
-      addedTrackIds: [],
-      deletedTrackIds: [],
-      updatedCollections: {},
-      deletedCollectionNames: [],
-    };
-
-    // Tracks logic: always send dirty IDs in addedTrackIds, but only send full
-    // metadata for tracks not yet confirmed with the shared tracks store.
-    const hasDirtyTracks =
-      currentDirtyTracks.added.length > 0 ||
-      currentDirtyTracks.deleted.length > 0;
-
-    if (hasDirtyTracks) {
-      const confirmed = getConfirmedTrackIds();
-      currentDirtyTracks.added.forEach((id) => {
-        deltaPayload.addedTrackIds!.push(id);
-        if (currentTracks[id] && !confirmed.has(id)) {
-          deltaPayload.addedOrUpdatedTracks[id] = currentTracks[id];
+      if (followUp && hasOps(followUp)) {
+        const followRes = await fetchSyncWithRetry(userId, data.rev, followUp);
+        if (followRes.ok) {
+          const followData = (await followRes.json()) as SyncResponse;
+          setRev(followData.rev);
+          pushedChanges = true;
+        } else {
+          // Persist follow-up diff so it retries on next sync.
+          const merged = loadOps();
+          for (const [col, op] of Object.entries(followUp.collections || {})) {
+            merged.collections ||= {};
+            merged.collections[col] = mergeCollectionOp(
+              merged.collections[col],
+              op,
+              col,
+            );
+          }
+          for (const [lk, op] of Object.entries(followUp.lists || {})) {
+            if (!op) continue;
+            const k = lk as ListKey;
+            merged.lists ||= {};
+            merged.lists[k] = mergeListOp(merged.lists[k], op);
+          }
+          if (followUp.tracks) {
+            merged.tracks = { ...followUp.tracks, ...merged.tracks };
+          }
+          saveOps(merged);
+          setRev(data.rev);
         }
-      });
-      deltaPayload.deletedTrackIds = currentDirtyTracks.deleted;
-      deltaPayload.meta.tracks = Date.now();
-    }
-
-    // Compare post-sync local meta vs remote meta to determine which collections to push
-    for (const key in postSyncMeta) {
-      if (key === "version" || key === "tracks") continue;
-      if (isDeviceLocalKey(`library_${key}`)) continue;
-      if ((postSyncMeta[key] || 0) > (remoteMeta[key] || 0)) {
-        const data = lsGetJSON<CollectionData | null>(`library_${key}`, null);
-        if (data !== null) {
-          deltaPayload.updatedCollections[key] = data;
-          deltaPayload.meta[key] = postSyncMeta[key];
-        }
+      } else {
+        setRev(data.rev);
       }
+    } else {
+      setRev(data.rev);
     }
 
-    // Collections explicitly deleted locally
-    deltaPayload.deletedCollectionNames = [...currentDirtyCollections.deleted];
+    lsSet(ACCOUNT_KEY, userId);
+    LEGACY_KEYS.forEach(lsRemove);
+    setLastSyncTime(Date.now());
 
-    if (
-      Object.keys(deltaPayload.meta).length === 0 &&
-      Object.keys(deltaPayload.addedOrUpdatedTracks).length === 0 &&
-      deltaPayload.deletedTrackIds.length === 0 &&
-      deltaPayload.deletedCollectionNames.length === 0
-    ) {
-      setStore((s) => {
-        s.syncState = "synced";
-      });
-      lastSyncTime = Date.now();
-      return { success: true, message: t("sync_up_to_date") };
-    }
-
-    const putResponse = await fetch(`${store.api}/sync/${userId}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(deltaPayload),
-    });
-
-    if (
-      [429, 502, 503, 504].includes(putResponse.status) &&
-      retryCount < MAX_RETRIES
-    ) {
-      await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, retryCount)));
-      return runSync(userId, retryCount + 1);
-    }
-
-    if (!putResponse.ok) {
-      throw new Error(`Failed to push delta: ${putResponse.statusText}`);
-    }
-
-    const putResult = (await putResponse.json().catch(() => ({}))) as {
-      confirmedTrackIds?: string[];
-    };
-    if (putResult?.confirmedTrackIds?.length) {
-      markTracksConfirmed(putResult.confirmedTrackIds);
-    }
-
-    clearDirtyTracks(currentDirtyTracks);
-    clearDeletedCollections(currentDirtyCollections.deleted);
+    const stillDirty = hasOps();
     setStore((s) => {
-      s.syncState = "synced";
+      s.syncState = stillDirty ? "dirty" : "synced";
     });
-    lastSyncTime = Date.now();
 
-    return { success: true, message: t("sync_changes_synced") };
+    if (isAccountSwitchOrUpgrade) {
+      return { success: true, message: t("sync_initial_complete") };
+    }
+    return {
+      success: true,
+      message:
+        pushedChanges || data.changed
+          ? t("sync_changes_synced")
+          : t("sync_up_to_date"),
+    };
   } catch (error) {
-    console.error("Sync failure:", error);
-    lastSyncTime = Date.now();
+    console.error("[cloudSync] Sync failure:", error);
     const message = error instanceof Error ? error.message : String(error);
     setStore((s) => {
       s.syncState = "error";
@@ -443,302 +832,113 @@ export async function runSync(
     return { success: false, message: `${t("sync_failed")} ${message}` };
   } finally {
     isSyncing = false;
+    // Only re-schedule if genuinely new ops arrived during flight.
     if (syncQueued && store.config.dbsync) {
       syncQueued = false;
-      setTimeout(() => {
-        if (store.config.dbsync) runSync(store.config.dbsync);
-      }, 5000);
+      if (hasOps()) scheduleSync();
     }
   }
 }
 
-async function applyDelta(
-  delta: DeltaPayload,
-  isFullTrackSync?: boolean,
-  isInitialSync?: boolean,
-) {
-  let localTracks = getTracksMap();
-  const dirtyTracks = getDirtyTracks();
-  const dirtyCollections = getDirtyCollections();
-  const now = Date.now();
-
-  // PROTECTION: Do not resurrect tracks locally marked as deleted
-  for (const id of dirtyTracks.deleted) {
-    if (delta.addedOrUpdatedTracks && delta.addedOrUpdatedTracks[id]) {
-      delete delta.addedOrUpdatedTracks[id];
-    }
-  }
-
-  // PROTECTION: Do not resurrect collections locally marked as deleted
-  for (const name of dirtyCollections.deleted) {
-    if (delta.updatedCollections && delta.updatedCollections[name]) {
-      delete delta.updatedCollections[name];
-    }
-  }
-
-  // Tracks this device holds audio for must survive any remote or pending
-  // delete. The cached collection indexes OPFS bytes no other device can
-  // supply, and losing the metadata would strand the audio.
-  const cachedIds = getCachedTrackIdsSync();
-  const isCacheOnly = (id: string) => cachedIds.includes(id);
-
-  const remoteTracks = delta.addedOrUpdatedTracks || {};
-  const remoteValidTracks: Collection = {};
-  for (const [id, track] of Object.entries(remoteTracks)) {
-    if (track?.title) remoteValidTracks[id] = { ...track, id };
-  }
-
-  if (isFullTrackSync) {
-    const mergedTracks: Collection = { ...remoteValidTracks };
-
-    // Preserve any local tracks that were not on the server
-    const remoteIdSet = new Set([
-      ...(delta.trackIds || []),
-      ...Object.keys(remoteTracks),
-    ]);
-    for (const [id, track] of Object.entries(localTracks)) {
-      if (!mergedTracks[id] && !remoteIdSet.has(id)) {
-        mergedTracks[id] = track;
-        if (!dirtyTracks.added.includes(id)) {
-          dirtyTracks.added.push(id);
-        }
-      } else if (!mergedTracks[id]) {
-        mergedTracks[id] = track;
-      }
-    }
-
-    dirtyTracks.deleted.forEach((id) => {
-      if (isCacheOnly(id)) return;
-      delete mergedTracks[id];
-    });
-
-    saveDirtyTracks(dirtyTracks);
-    localTracks = mergedTracks;
-  } else {
-    Object.assign(localTracks, remoteValidTracks);
-    delta.deletedTrackIds.forEach((id) => {
-      if (isCacheOnly(id)) return;
-      delete localTracks[id];
-    });
-  }
-
-  await replaceAllTracks(localTracks);
-  markTracksConfirmed(Object.keys(remoteValidTracks));
-
-  // Hydrate any server-referenced IDs missing from local IDB.
-  const missingCandidates = unique([
-    ...(delta.trackIds || []),
-    ...Object.keys(remoteTracks),
-  ]).filter((id) => !dirtyTracks.deleted.includes(id));
-  await hydrateMissingTracks(missingCandidates);
-
-  const currentMeta = getMeta();
-
-  // Process updated collections with intelligent merging
-  for (const [key, remoteData] of Object.entries(delta.updatedCollections)) {
-    if (isDeviceLocalKey(`library_${key}`)) continue;
-    const localRaw = lsGet(`library_${key}`);
-    if (!localRaw) {
-      lsSetJSON(`library_${key}`, remoteData);
-      currentMeta[key] = delta.meta[key] || now;
-      continue;
-    }
-
-    const localTimestamp = currentMeta[key] || 0;
-    const serverTimestamp =
-      typeof delta.meta[key] === "number" ? delta.meta[key]! : 0;
-
-    // Use union merging for initial sync
-    if (isInitialSync) {
-      try {
-        const localData = JSON.parse(localRaw);
-        let merged: CollectionData;
-        if (key === "channels" || key === "playlists" || key === "albums") {
-          merged = mergeItemList(
-            Array.isArray(localData) ? localData : [],
-            Array.isArray(remoteData) ? (remoteData as SyncItem[]) : [],
-          );
-        } else if (Array.isArray(remoteData) && Array.isArray(localData)) {
-          const isPrepended = ["history", "favorites", "liked"].includes(key);
-          merged = mergeTrackIds(
-            localData,
-            remoteData as string[],
-            isPrepended,
-          );
-        } else {
-          merged = remoteData;
-        }
-        lsSetJSON(`library_${key}`, merged);
-
-        // If local contained items that were not on the server, ensure timestamp is fresh so it will be pushed back
-        const hasLocalItemsNotOnServer =
-          Array.isArray(localData) &&
-          localData.some((item) => {
-            const id = typeof item === "string" ? item : (item as SyncItem)?.id;
-            return (
-              Array.isArray(remoteData) &&
-              !remoteData.some(
-                (r) => (typeof r === "string" ? r : (r as SyncItem)?.id) === id,
-              )
-            );
-          });
-        if (hasLocalItemsNotOnServer) {
-          currentMeta[key] = now;
-        } else {
-          currentMeta[key] = Math.max(localTimestamp, serverTimestamp);
-        }
-      } catch {
-        lsSetJSON(`library_${key}`, remoteData);
-        currentMeta[key] = Math.max(localTimestamp, serverTimestamp);
-      }
-    } else {
-      // Last-write-wins: apply newer server snapshot
-      if (serverTimestamp >= localTimestamp) {
-        lsSetJSON(`library_${key}`, remoteData);
-        currentMeta[key] = serverTimestamp;
-      }
-    }
-  }
-
-  // Handle deleted collections from server
-  for (const key of delta.deletedCollectionNames) {
-    if (isDeviceLocalKey(`library_${key}`)) continue;
-    lsRemove(`library_${key}`);
-    delete currentMeta[key];
-  }
-
-  for (const [key, timestamp] of Object.entries(delta.meta)) {
-    if (typeof timestamp === "number" && timestamp > (currentMeta[key] || 0)) {
-      currentMeta[key] = timestamp;
-    }
-  }
-
-  lsSetJSON("library_meta", currentMeta);
-}
-
-let syncTimeout: NodeJS.Timeout | null = null;
-
-export function scheduleSync() {
+export function scheduleSync(): void {
   if (!store.config.dbsync) return;
-  if (syncTimeout) clearTimeout(syncTimeout);
-  syncTimeout = setTimeout(() => {
-    runSync(store.config.dbsync!);
-    syncTimeout = null;
-  }, 30 * 1000);
+  const ops = loadOps();
+  if (!hasOps(ops)) return;
+
+  const now = Date.now();
+  if (!firstDirtyAt) firstDirtyAt = now;
+
+  const desiredDelay = isHistoryOnlyOps(ops)
+    ? HISTORY_DEBOUNCE_MS
+    : SYNC_DEBOUNCE_MS;
+  const remainingMaxWait = Math.max(0, MAX_WAIT_MS - (now - firstDirtyAt));
+  const delay = Math.min(desiredDelay, remainingMaxWait);
+
+  clearPendingTimer();
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    if (store.config.dbsync) void runSync(store.config.dbsync);
+  }, delay);
 }
 
-export function cleanupSyncState() {
-  lsRemove("dbsync_account");
-  lsRemove("dbsync_dirty_tracks");
-  lsRemove("dbsync_dirty_collections");
-  lsRemove(CONFIRMED_KEY);
-  if (syncTimeout) {
-    clearTimeout(syncTimeout);
-    syncTimeout = null;
+/** Runs on app boot only when pending ops exist or passive cooldown elapsed. */
+export function maybeBootSync(): void {
+  const userId = store.config.dbsync;
+  if (!userId) return;
+
+  const dirty = hasOps();
+  const age = Date.now() - getLastSyncTime();
+  if (!dirty && age < PASSIVE_COOLDOWN_MS) {
+    setStore((s) => {
+      s.syncState = "synced";
+    });
+    return;
   }
+
+  setStore((s) => {
+    s.syncState = dirty ? "dirty" : "synced";
+  });
+  clearPendingTimer();
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    if (store.config.dbsync) void runSync(store.config.dbsync);
+  }, 2000);
 }
 
-// --- Lifecycle Sync Listeners (Focus / Visibility) ---
+export function resetSyncCursor(): void {
+  lsRemove(REV_KEY);
+  lsRemove(LAST_SYNC_KEY);
+  lsRemove(COOLDOWN_KEY);
+  lsRemove(OPS_KEY);
+  LEGACY_KEYS.forEach(lsRemove);
+  clearPendingTimer();
+  firstDirtyAt = 0;
+}
+
+export function cleanupSyncState(): void {
+  lsRemove(ACCOUNT_KEY);
+  resetSyncCursor();
+}
+
+// --- Lifecycle Sync Listeners (Visibility / Online / Pagehide) ---
 
 let lifecycleInitialized = false;
 
-export function initSyncLifecycle() {
+export function initSyncLifecycle(): void {
   if (
     lifecycleInitialized ||
     typeof window === "undefined" ||
     typeof document === "undefined"
-  )
+  ) {
     return;
+  }
   lifecycleInitialized = true;
 
-  const onVisibleOrFocused = () => {
-    if (document.visibilityState === "visible" && store.config.dbsync) {
-      const now = Date.now();
-      if (now - lastSyncTime > 30 * 1000) {
-        runSync(store.config.dbsync);
-      }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !store.config.dbsync) return;
+    const age = Date.now() - getLastSyncTime();
+    const threshold = hasOps()
+      ? DIRTY_VISIBLE_COOLDOWN_MS
+      : PASSIVE_COOLDOWN_MS;
+    if (age >= threshold) {
+      void runSync(store.config.dbsync);
     }
-  };
+  });
 
-  document.addEventListener("visibilitychange", onVisibleOrFocused);
-  window.addEventListener("focus", onVisibleOrFocused);
+  window.addEventListener("online", () => {
+    if (store.config.dbsync && hasOps()) {
+      void runSync(store.config.dbsync);
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    if (
+      store.config.dbsync &&
+      hasOps() &&
+      navigator.onLine !== false &&
+      getCooldownUntil() <= Date.now()
+    ) {
+      void runSync(store.config.dbsync, { keepalive: true });
+    }
+  });
 }
-
-// --- Dirty Track Tracking ---
-
-export const getDirtyTracks = (): { added: string[]; deleted: string[] } =>
-  lsGetJSON("dbsync_dirty_tracks", { added: [], deleted: [] } as {
-    added: string[];
-    deleted: string[];
-  });
-
-export const saveDirtyTracks = (dirtyTracks: {
-  added: string[];
-  deleted: string[];
-}) => {
-  lsSetJSON("dbsync_dirty_tracks", dirtyTracks);
-};
-
-export const addDirtyTrack = (id: string) => {
-  const dirtyTracks = getDirtyTracks();
-  if (!dirtyTracks.added.includes(id)) dirtyTracks.added.push(id);
-  dirtyTracks.deleted = dirtyTracks.deleted.filter(
-    (deletedId) => deletedId !== id,
-  );
-  saveDirtyTracks(dirtyTracks);
-  metaUpdater("tracks");
-  scheduleSync();
-};
-
-export const removeDirtyTrack = (id: string) => {
-  const dirtyTracks = getDirtyTracks();
-  if (!dirtyTracks.deleted.includes(id)) dirtyTracks.deleted.push(id);
-  dirtyTracks.added = dirtyTracks.added.filter((addedId) => addedId !== id);
-  saveDirtyTracks(dirtyTracks);
-  metaUpdater("tracks");
-  scheduleSync();
-};
-
-export const clearDirtyTracks = (pushed: {
-  added: string[];
-  deleted: string[];
-}) => {
-  const current = getDirtyTracks();
-  current.added = current.added.filter((id) => !pushed.added.includes(id));
-  current.deleted = current.deleted.filter(
-    (id) => !pushed.deleted.includes(id),
-  );
-  if (current.added.length === 0 && current.deleted.length === 0) {
-    lsRemove("dbsync_dirty_tracks");
-  } else {
-    saveDirtyTracks(current);
-  }
-};
-
-// --- Dirty Collection Tracking ---
-
-export const getDirtyCollections = (): { deleted: string[] } =>
-  lsGetJSON("dbsync_dirty_collections", { deleted: [] } as {
-    deleted: string[];
-  });
-
-export const markCollectionDeleted = (collectionName: string) => {
-  const dirty = getDirtyCollections();
-  if (!dirty.deleted.includes(collectionName)) {
-    dirty.deleted.push(collectionName);
-    lsSetJSON("dbsync_dirty_collections", dirty);
-  }
-  scheduleSync();
-};
-
-export const clearDeletedCollections = (deletedNames: string[]) => {
-  const current = getDirtyCollections();
-  current.deleted = current.deleted.filter(
-    (name) => !deletedNames.includes(name),
-  );
-  if (current.deleted.length === 0) {
-    lsRemove("dbsync_dirty_collections");
-  } else {
-    lsSetJSON("dbsync_dirty_collections", current);
-  }
-};

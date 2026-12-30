@@ -33,7 +33,7 @@ export default function Login() {
         });
 
         import("@modules/cloudSync").then(({ runSync }) => {
-          runSync(hash)
+          runSync(hash, { force: true })
             .then((result) => {
               setStore((s) => {
                 s.snackbar = result.message;
