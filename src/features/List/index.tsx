@@ -17,7 +17,6 @@ import {
   type SortBy,
 } from "@utils";
 import {
-  DISCOVERY_COLLECTION,
   fetchCollection,
   removeFromCollection,
   getCollectionItems,
@@ -121,9 +120,7 @@ export default function () {
     // Every local collection is removable, including the reserved ones. Shared
     // views and the virtual discovery feed have nothing to remove from.
     const canRemoveFrom = () =>
-      store.list.type === "collection" &&
-      !store.list.isShared &&
-      store.list.id !== DISCOVERY_COLLECTION;
+      store.list.type === "collection" && !store.list.isShared;
 
     return (
       <div class="markBar">
@@ -357,7 +354,10 @@ export default function () {
 
       <Show
         when={
-          store.list.artistAlbums.length > 0 || store.list.artistEps.length > 3
+          store.list.artistAlbums.length > 0 ||
+          store.list.artistEps.length > 3 ||
+          store.list.artistFeaturedOn.length > 0 ||
+          store.list.artistRelated.length > 0
         }
       >
         <div class="list-carousels">
@@ -392,15 +392,23 @@ export default function () {
               )}
             />
           </Show>
+
+          <Show when={store.list.artistFeaturedOn.length > 0}>
+            <Carousel
+              items={store.list.artistFeaturedOn}
+              itemType="playlist"
+              wrap
+            />
+          </Show>
+
+          <Show when={store.list.artistRelated.length > 0}>
+            <Carousel items={store.list.artistRelated} itemType="artist" wrap />
+          </Show>
         </div>
       </Show>
 
       <Show
-        when={
-          store.config.librarySections.featured &&
-          store.list.id === "favorites" &&
-          store.list.type === "collection"
-        }
+        when={store.list.id === "favorites" && store.list.type === "collection"}
       >
         <ArtistCarousel items={getSourceItems()} />
       </Show>

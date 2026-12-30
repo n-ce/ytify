@@ -25,7 +25,6 @@ import HeaderActions from "@components/HeaderActions";
 import HeaderNav from "@components/HeaderNav";
 
 const SubFeed = lazy(() => import("./SubFeed"));
-const Featured = lazy(() => import("./Featured"));
 
 export default function () {
   let libraryRef!: HTMLElement;
@@ -105,13 +104,6 @@ export default function () {
         icon: "ri-tv-fill",
       });
     }
-    if (sections.featured) {
-      items.push({
-        value: "featured",
-        label: t("hub_featured"),
-        icon: "ri-star-fill",
-      });
-    }
     if (libraryPlaylists().length > 0) {
       items.push({
         value: "playlists",
@@ -186,14 +178,6 @@ export default function () {
           }
         >
           <SubFeed />
-        </Show>
-
-        <Show
-          when={
-            activeTab() === "featured" && store.config.librarySections.featured
-          }
-        >
-          <Featured />
         </Show>
 
         <Show

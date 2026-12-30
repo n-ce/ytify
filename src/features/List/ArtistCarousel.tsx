@@ -53,9 +53,14 @@ export default function ArtistCarousel(props: { items: TrackItem[] }) {
 
       hasAttemptedFetch = true;
       fetch(
-        `${store.api}/featured?artistIds=${encodeURIComponent(enrichIds.join(","))}`,
+        `https://di.scover.workers.dev/featured?artistIds=${encodeURIComponent(enrichIds.join(","))}`,
       )
-        .then((res) => res.json())
+        .then((res) => (res.ok ? res.json() : Promise.reject()))
+        .catch(() =>
+          fetch(
+            `${store.api}/featured?artistIds=${encodeURIComponent(enrichIds.join(","))}`,
+          ).then((res) => res.json()),
+        )
         .then((data: any) => {
           const resolved: Channel[] = Array.isArray(data?.artists)
             ? data.artists.filter((artist: Channel) =>

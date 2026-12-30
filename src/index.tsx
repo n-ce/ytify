@@ -27,6 +27,7 @@ updateLang().then(boot, boot);
 
 const views = {
   search: lazy(() => import("@features/Search")),
+  discover: lazy(() => import("@features/Discover")),
   library: lazy(() => import("@features/Library")),
   navidrome: lazy(() => import("@features/Navidrome")),
   list: lazy(() => import("@features/List")),
@@ -61,32 +62,50 @@ export default function App() {
       (window as any).launchQueue.setConsumer(() => {});
     }
 
+    let scrollTimeout: number;
+    let rotating = false;
+    let rotateTimer: number;
+
     const mql = window.matchMedia("(orientation: portrait)");
     const narrowMql = window.matchMedia(
       "(orientation: landscape) and (max-width: 900px)",
     );
     const updateOrientation = (e: MediaQueryListEvent) => {
+      rotating = true;
+      clearTimeout(scrollTimeout);
+      clearTimeout(rotateTimer);
       setIsPortrait(e.matches);
-      if (e.matches) {
-        requestAnimationFrame(() => {
-          const target = store.nav.player.state ? leftPanelRef : rightPanelRef;
-          target?.scrollIntoView({ behavior: "instant" });
-        });
-      }
+
+      const syncScroll = () => {
+        if (!mainRef) return;
+        const targetLeft =
+          e.matches && !store.nav.player.state
+            ? Math.max(0, mainRef.scrollWidth - mainRef.clientWidth)
+            : 0;
+        mainRef.scrollTo({ left: targetLeft, behavior: "instant" });
+      };
+
+      requestAnimationFrame(() => {
+        syncScroll();
+        requestAnimationFrame(syncScroll);
+      });
+      rotateTimer = window.setTimeout(() => {
+        rotating = false;
+      }, 300);
     };
     const updateNarrowLandscape = (e: MediaQueryListEvent) =>
       setIsNarrowLandscape(e.matches);
     mql.addEventListener("change", updateOrientation);
     narrowMql.addEventListener("change", updateNarrowLandscape);
 
-    let scrollTimeout: number;
     const checkScrollCompletion = () => {
-      if (!mql.matches || !mainRef) return;
+      if (rotating || !mql.matches || !mainRef) return;
       const scrollLeft = mainRef.scrollLeft;
       const maxScroll = mainRef.scrollWidth - mainRef.clientWidth;
+      if (maxScroll <= 0) return;
 
       // Fully scrolled to right panel (within 5px tolerance)
-      if (maxScroll > 0 && scrollLeft >= maxScroll - 5) {
+      if (scrollLeft >= maxScroll - 5) {
         if (store.nav.player.state) {
           setStore((s) => {
             s.nav.player.state = false;
@@ -104,7 +123,7 @@ export default function App() {
     };
 
     const onScroll = () => {
-      if (!mql.matches || !mainRef) return;
+      if (rotating || !mql.matches || !mainRef) return;
       clearTimeout(scrollTimeout);
       scrollTimeout = window.setTimeout(checkScrollCompletion, 60);
     };
@@ -194,8 +213,11 @@ export default function App() {
         handleNavClick("search");
       } else if (e.key === "3") {
         e.preventDefault();
+        handleNavClick("discover");
+      } else if (e.key === "4") {
+        e.preventDefault();
         handleNavClick("library");
-      } else if (e.key === "4" && store.config.navidrome) {
+      } else if (e.key === "5" && store.config.navidrome) {
         e.preventDefault();
         handleNavClick("navidrome");
       } else if (e.key === "/") {
@@ -222,16 +244,14 @@ export default function App() {
         rightPanelRef?.scrollIntoView({ behavior: "instant" });
       }
 
-      setStore((s) => {
-        s.syncState = "synced";
-      });
-      syncLibrary("init");
+      syncLibrary("boot");
     })();
 
     return () => {
       mql.removeEventListener("change", updateOrientation);
       narrowMql.removeEventListener("change", updateNarrowLandscape);
       clearTimeout(scrollTimeout);
+      clearTimeout(rotateTimer);
       mainRef?.removeEventListener("scroll", onScroll);
       mainRef?.removeEventListener("scrollend", checkScrollCompletion);
       window.removeEventListener("keydown", onKeyDown);
@@ -272,6 +292,9 @@ export default function App() {
               </Match>
               <Match when={store.nav.active === "settings"}>
                 <views.settings />
+              </Match>
+              <Match when={store.nav.active === "discover"}>
+                <views.discover />
               </Match>
               <Match when={store.nav.active === "library"}>
                 <views.library />

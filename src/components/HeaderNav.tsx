@@ -10,7 +10,7 @@ interface HeaderNavProps {
 }
 
 export function handleNavClick(
-  feature: "queue" | "search" | "library" | "navidrome" | "list",
+  feature: "queue" | "search" | "discover" | "library" | "navidrome" | "list",
 ) {
   if (store.nav.active === feature) {
     store.nav[feature].ref?.scrollIntoView({ behavior: "smooth" });
@@ -70,6 +70,15 @@ export default function HeaderNav(props: HeaderNavProps) {
           onClick={() => handleNavClick("search")}
         >
           {t("nav_search")}
+        </span>
+        <span
+          class={[
+            "header-nav-item",
+            { active: store.nav.active === "discover" },
+          ]}
+          onClick={() => handleNavClick("discover")}
+        >
+          {t("nav_discover")}
         </span>
         <span
           class={[

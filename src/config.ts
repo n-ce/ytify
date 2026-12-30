@@ -18,7 +18,6 @@ export const LIBRARY_TABS = [
   "quickAccess",
   "myCollections",
   "subfeed",
-  "featured",
   "playlists",
   "albums",
 ] as const;
@@ -50,26 +49,22 @@ export const VOLUME_PRESETS = [
 
 export interface LibrarySections {
   subfeed: boolean;
-  featured: boolean;
   listenLater: boolean;
   history: boolean;
   favorites: boolean;
   liked: boolean;
   cached: boolean;
-  discovery: boolean;
 }
 
 export type LibrarySectionKey = keyof LibrarySections;
 
 const defaultLibrarySections: LibrarySections = {
   subfeed: true,
-  featured: true,
   listenLater: true,
   history: true,
   favorites: true,
   liked: true,
   cached: true,
-  discovery: true,
 };
 
 const createDefaultConfig = () => ({
@@ -134,6 +129,8 @@ export function loadConfig(): AppConfig {
         const sections = { ...(saved[key] as Record<string, unknown>) };
         delete sections.frequentlyPlayed;
         delete sections.gallery;
+        delete sections.featured;
+        delete sections.discovery;
         cfg.librarySections = {
           ...defaultLibrarySections,
           ...(sections as Partial<LibrarySections>),
@@ -160,8 +157,7 @@ export function loadConfig(): AppConfig {
 
 const createDefaultDrawer = () => ({
   recentSearches: [] as string[],
-  discovery: [] as (YTItem & { frequency: number })[],
-  lastMainFeature: "search" as "search" | "library",
+  lastMainFeature: "search" as "search" | "discover" | "library",
   lastList: null as { id: string; type: string; shared?: boolean } | null,
 });
 
@@ -171,22 +167,27 @@ export function loadDrawer(): AppDrawer {
   const d = createDefaultDrawer();
   const saved = lsGetJSON<Record<string, unknown> | null>("drawer", null);
   if (saved) {
-    let hadLegacyPlays = false;
+    let hadLegacy = false;
     if ("libraryPlays" in saved) {
       delete saved.libraryPlays;
-      hadLegacyPlays = true;
+      hadLegacy = true;
+    }
+    if ("discovery" in saved) {
+      delete saved.discovery;
+      hadLegacy = true;
     }
     (Object.keys(d) as (keyof AppDrawer)[]).forEach((key) => {
       if (saved[key] === undefined) return;
       if (
         key === "lastMainFeature" &&
         saved[key] !== "search" &&
+        saved[key] !== "discover" &&
         saved[key] !== "library"
       )
         return;
       (d as Record<keyof AppDrawer, unknown>)[key] = saved[key];
     });
-    if (hadLegacyPlays) {
+    if (hadLegacy) {
       lsSetJSON("drawer", d);
     }
   }

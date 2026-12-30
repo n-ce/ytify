@@ -16,6 +16,13 @@ export function importList() {
 }
 
 export function shareCollection(data: TrackItem[]) {
+  if (data.length < 2) {
+    alert(
+      "A collection needs at least 2 items to share. Share the audio item directly instead.",
+    );
+    return;
+  }
+
   setStore((s) => {
     s.list.isLoading = true;
   });

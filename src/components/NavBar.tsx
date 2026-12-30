@@ -33,6 +33,21 @@ export default function NavBar() {
       ></i>
 
       <i
+        aria-label={t("nav_discover")}
+        class={[
+          "ri-compass-3-" + (store.nav.active === "discover" ? "fill" : "line"),
+          { on: store.nav.active === "discover" },
+        ]}
+        onClick={() => {
+          if (store.nav.active === "discover") {
+            store.nav.discover.ref?.scrollIntoView({ behavior: "smooth" });
+          } else {
+            openSubView("discover");
+          }
+        }}
+      ></i>
+
+      <i
         aria-label={t("nav_library")}
         class={[
           "ri-archive-stack-" +

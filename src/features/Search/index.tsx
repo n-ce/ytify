@@ -18,10 +18,9 @@ import HeaderActions from "@components/HeaderActions";
 
 const About = lazy(() => import("./About"));
 const Changelog = lazy(() => import("./Changelog"));
-const Community = lazy(() => import("./Community"));
 const EasyUsageGuide = lazy(() => import("./EasyUsageGuide"));
 
-type HomeTab = "about" | "guide" | "changelog" | "community";
+type HomeTab = "about" | "guide" | "changelog";
 
 export default function () {
   let searchRef!: HTMLElement;
@@ -42,11 +41,6 @@ export default function () {
       value: "changelog",
       label: t("home_tab_changelog"),
       icon: "ri-signpost-line",
-    },
-    {
-      value: "community",
-      label: t("home_tab_community"),
-      icon: "ri-user-heart-fill",
     },
   ]);
 
@@ -107,9 +101,6 @@ export default function () {
             </Match>
             <Match when={homeTab() === "changelog"}>
               <Changelog />
-            </Match>
-            <Match when={homeTab() === "community"}>
-              <Community />
             </Match>
           </Switch>
         }

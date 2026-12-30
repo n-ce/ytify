@@ -3,7 +3,6 @@ import { t, store } from "@stores";
 import { type LibrarySectionKey } from "@config";
 import {
   CACHED_COLLECTION,
-  DISCOVERY_COLLECTION,
   fetchCollection,
   getCollectionsKeys,
   getMeta,
@@ -52,13 +51,8 @@ export default function (props: {
       store.config.librarySections.cached,
   );
 
-  const showDiscovery = createMemo(
-    () =>
-      props.scope === "quickAccess" && store.config.librarySections.discovery,
-  );
-
   const hasVisibleItems = createMemo(
-    () => visibleCollections().length > 0 || showCached() || showDiscovery(),
+    () => visibleCollections().length > 0 || showCached(),
   );
 
   return (
@@ -103,19 +97,6 @@ export default function (props: {
           >
             <i class={RESERVED_COLLECTIONS[CACHED_COLLECTION][0]}></i>
             {t(RESERVED_COLLECTIONS[CACHED_COLLECTION][1])}
-          </a>
-        </Show>
-        <Show when={showDiscovery()}>
-          <a
-            href={"?collection=" + DISCOVERY_COLLECTION}
-            class="clxn_item"
-            onClick={(e) => {
-              e.preventDefault();
-              fetchCollection(DISCOVERY_COLLECTION);
-            }}
-          >
-            <i class={RESERVED_COLLECTIONS[DISCOVERY_COLLECTION][0]}></i>
-            {t(RESERVED_COLLECTIONS[DISCOVERY_COLLECTION][1])}
           </a>
         </Show>
       </Show>

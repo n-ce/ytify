@@ -6,3 +6,9 @@ bun.lock
 dist/
 .kilo/plans/
 .freebuff/
+
+# Local Netlify folder
+.netlify
+
+# Local scratch dumps and nested repositories
+/untracked/

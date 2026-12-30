@@ -38,7 +38,13 @@ export const params = new URL(
 ).searchParams;
 
 export type MainFeature =
-  "queue" | "search" | "library" | "navidrome" | "list" | "settings";
+  | "queue"
+  | "search"
+  | "discover"
+  | "library"
+  | "navidrome"
+  | "list"
+  | "settings";
 type SidePanel = "player";
 
 type NavState = {
@@ -59,6 +65,7 @@ const createNavInitialState = (): NavState => ({
   player: { ref: null, state: false },
   queue: { ref: null },
   search: { ref: null },
+  discover: { ref: null },
   library: { ref: null },
   navidrome: { ref: null },
   list: { ref: null },
@@ -180,7 +187,6 @@ const createListInitialState = () => ({
     "channels",
     "playlists",
     "cached",
-    "discovery",
   ],
   name: "",
   url: "",
@@ -192,6 +198,8 @@ const createListInitialState = () => ({
   hasContinuation: false,
   artistAlbums: [] as YTAlbumItem[],
   artistEps: [] as YTAlbumItem[],
+  artistFeaturedOn: [] as YTPlaylistItem[],
+  artistRelated: [] as YTArtistItem[],
   observer: { disconnect() {} } as IntersectionObserver,
 });
 
@@ -307,13 +315,18 @@ function getCleanHref(targetFeature: MainFeature): string {
   if (typeof location === "undefined") return "";
   syncParamsFromLocation();
   const url = new URL(location.href);
+  url.searchParams.delete("discover");
   url.searchParams.delete("library");
   url.searchParams.delete("navidrome");
+  params.delete("discover");
   params.delete("library");
   params.delete("navidrome");
 
   let query = url.searchParams.toString();
-  if (targetFeature === "library") {
+  if (targetFeature === "discover") {
+    params.set("discover", "");
+    query = query ? `${query}&discover` : "discover";
+  } else if (targetFeature === "library") {
     params.set("library", "");
     query = query ? `${query}&library` : "library";
   } else if (targetFeature === "navidrome") {
@@ -361,11 +374,13 @@ if (typeof window !== "undefined") {
     syncParamsFromLocation();
     const panel: MainFeature =
       e.state?.panel ||
-      (params.has("library")
-        ? "library"
-        : params.has("navidrome") && store.config.navidrome
-          ? "navidrome"
-          : "search");
+      (params.has("discover")
+        ? "discover"
+        : params.has("library")
+          ? "library"
+          : params.has("navidrome") && store.config.navidrome
+            ? "navidrome"
+            : "search");
 
     setStore((s) => {
       s.nav.active = panel;
@@ -424,6 +439,7 @@ export function updateParam(param: Params, value?: string, push = false) {
       listParams.forEach((p) => params.delete(p));
       params.delete("q");
       params.delete("f");
+      params.delete("discover");
       params.delete("library");
       params.delete("navidrome");
     }
@@ -431,16 +447,21 @@ export function updateParam(param: Params, value?: string, push = false) {
     if (param === "nd") params.delete("s");
     if (param === "q" || param === "f") {
       listParams.forEach((p) => params.delete(p));
+      params.delete("discover");
       params.delete("library");
       params.delete("navidrome");
     }
     params.set(param, value);
   } else params.delete(param);
 
+  params.delete("discover");
   params.delete("library");
   params.delete("navidrome");
   let str = params.toString();
-  if (store.nav.active === "library") {
+  if (store.nav.active === "discover") {
+    params.set("discover", "");
+    str = str ? `${str}&discover` : "discover";
+  } else if (store.nav.active === "library") {
     params.set("library", "");
     str = str ? `${str}&library` : "library";
   } else if (store.nav.active === "navidrome") {
@@ -1139,15 +1160,25 @@ export async function getList(
   }
 
   try {
-    const res = await fetch(
-      `${store.api}/${type}?id=${id}${all ? "&all=true" : ""}`,
-    );
+    const artistUrl =
+      type === "artist"
+        ? `https://di.scover.workers.dev/artist?id=${encodeURIComponent(id)}`
+        : `${store.api}/${type}?id=${id}${all ? "&all=true" : ""}`;
+    let res = await fetch(artistUrl);
+    if (!res.ok && type === "artist") {
+      res = await fetch(`${store.api}/artist?id=${encodeURIComponent(id)}`);
+    }
     if (!res.ok) throw new Error(`Failed to fetch ${type}`);
     const data = (await res.json()) as YTListItem;
 
     if (data.type === "artist") {
       const artist = data as YTArtistItem;
       const contextId = "Artist - " + artist.name;
+      if (Array.isArray(artist.featuredOn) && artist.featuredOn.length > 0) {
+        void import("@modules/discover").then((m) =>
+          m.cacheArtistFeaturedOn(id, artist.featuredOn),
+        );
+      }
       setStore((s) => {
         s.list.name = contextId;
         s.list.id = id;
@@ -1164,6 +1195,8 @@ export async function getList(
         );
         s.list.artistAlbums = artist.albums || [];
         s.list.artistEps = artist.eps || [];
+        s.list.artistFeaturedOn = artist.featuredOn || [];
+        s.list.artistRelated = artist.relatedArtists || [];
       });
     } else {
       const listData = data as YTPlaylistItem | YTChannelItem | YTAlbumItem;
@@ -1197,6 +1230,8 @@ export async function getList(
             : false;
         s.list.artistAlbums = [];
         s.list.artistEps = [];
+        s.list.artistFeaturedOn = [];
+        s.list.artistRelated = [];
         s.list.list = (listData.items || []).map(
           (v) =>
             ({

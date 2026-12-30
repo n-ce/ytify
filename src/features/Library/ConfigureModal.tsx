@@ -11,7 +11,6 @@ interface SectionConfigItem {
 
 const SECTIONS: SectionConfigItem[] = [
   { key: "subfeed", label: "hub_subfeed", icon: "ri-tv-line" },
-  { key: "featured", label: "hub_featured", icon: "ri-star-line" },
   {
     key: "listenLater",
     label: "library_listen_later",
@@ -21,7 +20,6 @@ const SECTIONS: SectionConfigItem[] = [
   { key: "favorites", label: "library_favorites", icon: "ri-heart-fill" },
   { key: "liked", label: "library_liked", icon: "ri-thumb-up-fill" },
   { key: "cached", label: "hub_cached", icon: "ri-thunderstorms-fill" },
-  { key: "discovery", label: "hub_discovery", icon: "ri-compass-3-fill" },
 ];
 
 /** The Cached section only exists while caching is enabled. */

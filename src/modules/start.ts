@@ -48,7 +48,11 @@ export default async function () {
     });
   }
 
-  if (params.has("library")) {
+  if (params.has("discover")) {
+    setStore((s) => {
+      s.nav.active = "discover";
+    });
+  } else if (params.has("library")) {
     setStore((s) => {
       s.nav.active = "library";
     });

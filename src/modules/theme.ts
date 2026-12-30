@@ -64,7 +64,25 @@ function colorInjector(
     cssVar("--bg", palette[scheme].bg);
     cssVar("--schemeMultiplier", palette[scheme].multiplier);
     cssVar("--text", palette[scheme].text);
-    if (tabColor) tabColor.content = palette[scheme].bg;
+    // Sync PWA status bar with the actual resolved page background (--trueBg can
+    // be tinted var(--scheme) in light mode, not plain #fff).
+    if (tabColor) {
+      const applyThemeColor = () => {
+        const resolved =
+          typeof getComputedStyle === "function" && document.documentElement
+            ? getComputedStyle(document.documentElement).backgroundColor
+            : "";
+        tabColor.content =
+          resolved && resolved !== "rgba(0, 0, 0, 0)"
+            ? resolved
+            : palette[scheme].bg;
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(applyThemeColor);
+      } else {
+        applyThemeColor();
+      }
+    }
   });
 }
 
