@@ -1,5 +1,20 @@
 [
   {
+    "version": "9.3-RefreshPack0",
+    "date": "2026-12-31",
+    "title": "Discover view, Community streams-v3, CloudSync v2 & smart OPFS cache",
+    "changes": [
+      "Added a dedicated Discover view with Featured, Recommended, and Community tabs.",
+      "Connected Featured to the Moods & Genres index (MGR) to surface personalized playlists and genre albums alongside artist featured-on shelves, and fixed bare MGR thumbnail tokens failing to load.",
+      "Added Recommended, which builds unplayed recommendations from your recent favorites, liked items, and history using the anonymized related-audio graph.",
+      "Upgraded Community Listening to streams-v3 with richer metadata (genre, views, likes, verified, non-AI), query-string stub compression, stricter validation, inline category filtering (without the ATV label), and related-video fallback on /s/:id.",
+      "Stopped Community Listening from re-submitting cached streams or sharing when a custom Invidious instance is configured.",
+      "Redesigned CloudSync v2 with a single-table bucketed Durable Object and monotonic revisions for cheaper, more reliable multi-device syncing.",
+      "Added smart OPFS cache retention scoring so favorites, curated collections, and frequently played items are kept over stale one-off plays.",
+      "Kept home choice chips visible and unselected while searching."
+    ]
+  },
+  {
     "version": "9.2-RefreshPack0",
     "date": "2026-12-29",
     "title": "Home hub, Community Listening, changelog & smoother transitions",

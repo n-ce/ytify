@@ -73,7 +73,7 @@ export default function Community() {
     const nonAi = all.filter((i) => i.aiMade === false);
 
     const options: ViewOption[] = [
-      { key: "songs", label: "Songs (ATV)", items: songs },
+      { key: "songs", label: "Songs", items: songs },
       { key: "videos", label: "Videos", items: videos },
       { key: "long", label: "Long videos (20-60m)", items: longForm },
       { key: "verylong", label: "Very long videos (60m+)", items: veryLong },

@@ -127,6 +127,18 @@ export async function fetchMgrIndex(): Promise<MgrIndex | null> {
 }
 
 /**
+ * MGR index stores bare googleusercontent tokens without a leading slash.
+ * `generateImageUrl` expects either an 11-char video ID, an http(s) URL, or
+ * a `/`-prefixed googleusercontent path.
+ */
+function normalizeMgrImg(img?: string): string {
+  if (!img) return "";
+  if (img.startsWith("/") || /^https?:\/\//.test(img)) return img;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(img)) return img;
+  return `/${img}`;
+}
+
+/**
  * Zero-playlist-opening bridge:
  * artist X -> featuredOn playlist Y -> Y appears in mood/genre R
  * -> ranks sibling curated playlists + genre albums client-side.
@@ -223,7 +235,7 @@ export function computePersonalizedDiscovery(
         siblingPlaylists.push({
           id,
           name: meta.name,
-          img: meta.img,
+          img: normalizeMgrImg(meta.img),
           author: meta.author || "",
           type: "playlist",
         });
@@ -252,7 +264,7 @@ export function computePersonalizedDiscovery(
         genreAlbums.push({
           id,
           name: meta.name,
-          img: meta.img,
+          img: normalizeMgrImg(meta.img),
           author: meta.author,
           year: meta.year,
           type: "album",

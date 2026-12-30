@@ -92,4 +92,55 @@ describe("discover MGR bridge", () => {
     expect(result.genreAlbums.map((a) => a.id)).toEqual(["MPREb_ELEC"]);
     expect(result.matchedLabels).toEqual(["Electronic", "Chill"]);
   });
+
+  test("normalizes bare MGR thumbnail tokens with a leading slash", () => {
+    const barePlaylistToken =
+      "H9_OX9IBemGYEMGk6F72QNp0Byc7LcIMeHoi1rxQuIl0p-_qoqSvYVRNCN3cLGksxotO0H9UTimNhsE";
+    const bareAlbumToken =
+      "a6NeQTK0zbypag_lWiLooouZmZKXFEUyZbhmlBMnVqcw-I-DpOl4xCFgXb2MRxa8E_wUAGod6gzCPF0";
+
+    cacheArtistFeaturedOn("UC_test", [
+      {
+        id: "RDCLAK_SEED",
+        name: "Seed Playlist",
+        img: "/abc",
+        author: "",
+        type: "playlist",
+      },
+    ]);
+
+    const mgr: MgrIndex = {
+      generatedAt: "2026-12-30T00:00:00Z",
+      categories: {
+        pop: { name: "Pop", kind: "genre", params: "p1" },
+      },
+      playlists: {
+        RDCLAK_SEED: {
+          name: "Seed Playlist",
+          img: barePlaylistToken,
+          moods: [],
+          genres: ["pop"],
+        },
+        RDCLAK_SIBLING: {
+          name: "Pop Hits",
+          img: barePlaylistToken,
+          moods: [],
+          genres: ["pop"],
+        },
+      },
+      albums: {
+        MPREb_POP: {
+          name: "Pop Album",
+          img: bareAlbumToken,
+          author: "Artist",
+          genres: ["pop"],
+        },
+      },
+    };
+
+    const result = computePersonalizedDiscovery(mgr, ["UC_test"]);
+
+    expect(result.siblingPlaylists[0]?.img).toBe(`/${barePlaylistToken}`);
+    expect(result.genreAlbums[0]?.img).toBe(`/${bareAlbumToken}`);
+  });
 });
