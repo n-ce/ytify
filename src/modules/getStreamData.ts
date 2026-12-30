@@ -89,7 +89,7 @@ export default async function (
     }
 
     // 0. Try shared community extraction cache (direct lookup on cold start too)
-    pushStreamStage(id, "CS");
+    pushStreamStage(id, "CM");
     const shared = await lookupCommunityStream(id, signal, excludeProxies);
     if (shared) {
       return shared;

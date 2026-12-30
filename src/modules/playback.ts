@@ -230,27 +230,21 @@ async function applyAudioStreams(
 
 let trailId = "";
 let trailStages: string[] = [];
-let trailIv: string[] = [];
 
 function renderTrail(): string {
-  const parts = [...trailStages];
-  if (trailIv.length) parts.push(`IV (${trailIv.join(" |> ")})`);
-  return parts.join(" |> ");
+  return trailStages.length
+    ? `Loading via ${trailStages.join(">")}`
+    : "Loading audio…";
 }
 
 export function resetStreamTrail(id: string): void {
   trailId = id;
   trailStages = [];
-  trailIv = [];
 }
 
 export function pushStreamStage(id: string, stage: string): void {
   if (trailId !== id) resetStreamTrail(id);
-  if (stage.startsWith("IV")) {
-    if (!trailIv.includes(stage)) trailIv.push(stage);
-  } else if (!trailStages.includes(stage)) {
-    trailStages.push(stage);
-  }
+  if (!trailStages.includes(stage)) trailStages.push(stage);
   setStore((s) => {
     s.player.status = renderTrail();
   });

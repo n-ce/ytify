@@ -45,10 +45,7 @@ export default function () {
         updateParam("s", id);
       }
     })
-    .catch((e) => {
-      setStore((s) => {
-        s.player.status = e.message || e.error || "JioSaavn Playback Failure";
-      });
+    .catch(() => {
       setStore((s) => {
         s.useSaavn = false;
       });
